@@ -1,0 +1,20 @@
+[Unit]
+Description=AppFactory autonomous research core
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@APP_HOME@/backend
+ExecStart=@NODE@ dist/index.js
+Environment=NODE_ENV=production
+Environment=APPFACTORY_WORKSPACE_DIR=%h/.local/share/appfactory/workspace
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/appfactory %h/.config/appfactory
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,69 @@
+/* Persian-first RTL layout */
+html[dir='rtl'] body { text-align: right; }
+html[dir='rtl'] .sidebar { border-right: 0; border-left: 1px solid var(--stroke); }
+html[dir='rtl'] .nav-item.active::before { left: auto; right: -16px; }
+html[dir='rtl'] .sidebar-close { margin-left: 0; margin-right: auto; }
+html[dir='rtl'] .topbar-chips { margin-left: 0; margin-right: auto; }
+html[dir='rtl'] .toast-stack { right: auto; left: 20px; }
+html[dir='rtl'] .toast-close { margin-left: 0; margin-right: auto; }
+html[dir='rtl'] .drawer-layer { justify-content: flex-start; }
+html[dir='rtl'] .detail-drawer { border-left: 0; border-right: 1px solid var(--stroke-strong); box-shadow: 30px 0 80px rgba(0, 0, 0, 0.5); animation-name: drawerInRtl; }
+@keyframes drawerInRtl { from { transform: translateX(-40px); opacity: 0.6; } to { transform: translateX(0); opacity: 1; } }
+html[dir='rtl'] .detail-drawer .score-ring { direction: ltr; }
+html[dir='rtl'] .drawer-tabs button { border-bottom: 2px solid transparent; }
+html[dir='rtl'] .drawer-tabs button.active { border-color: var(--purple); }
+html[dir='rtl'] .score-ring, html[dir='rtl'] .gauge-ring, html[dir='rtl'] .hero-orb, html[dir='rtl'] .proxy-orb { direction: ltr; }
+html[dir='rtl'] .mono, html[dir='rtl'] code, html[dir='rtl'] .source-url, html[dir='rtl'] .detected-addr, html[dir='rtl'] .path-list code { direction: ltr; text-align: left; unicode-bidi: plaintext; }
+html[dir='rtl'] .markdown-body { direction: rtl; text-align: right; }
+html[dir='rtl'] .markdown-body h1, html[dir='rtl'] .markdown-body h2, html[dir='rtl'] .markdown-body h3, html[dir='rtl'] .markdown-body p, html[dir='rtl'] .markdown-body li, html[dir='rtl'] .markdown-body blockquote { text-align: right; }
+html[dir='rtl'] .markdown-body a, html[dir='rtl'] .markdown-body code, html[dir='rtl'] .markdown-body pre { direction: ltr; unicode-bidi: plaintext; }
+html[dir='rtl'] .markdown-body .md-table-wrap { direction: rtl; }
+html[dir='rtl'] .markdown-body th, html[dir='rtl'] .markdown-body td { text-align: right; }
+html[dir='rtl'] .switch-row input:checked + .switch::after { transform: translateX(-14px); }
+html[dir='rtl'] .switch::after { left: auto; right: 2px; }
+html[dir='rtl'] .arrow-flip, html[dir='rtl'] .lucide-arrow-right, html[dir='rtl'] .lucide-chevron-right, html[dir='rtl'] .lucide-arrow-left, html[dir='rtl'] .lucide-chevron-left, html[dir='rtl'] .lucide-arrow-up-right { transform: scaleX(-1); }
+html[dir='rtl'] .hero-orb-wrap, html[dir='rtl'] .final-score, html[dir='rtl'] .score-value { direction: ltr; }
+html[dir='rtl'] .markdown-body th, html[dir='rtl'] .markdown-body td { text-align: right; }
+html[dir='rtl'] .md-table-wrap { direction: ltr; }
+html[dir='rtl'] .field input[type='number'] { direction: ltr; text-align: right; }
+html[dir='rtl'] .wizard-step { text-align: right; }
+html[dir='rtl'] .wizard-rail { border-right: 0; border-left: 1px solid var(--stroke); }
+html[dir='rtl'] .wizard-step-index { margin-top: 2px; }
+html[dir='rtl'] .wizard-footer .btn svg, html[dir='rtl'] .wizard-actions-row .btn svg { transform: none; }
+html[dir='rtl'] .leak-grid, html[dir='rtl'] .competitor-stats, html[dir='rtl'] .score-row, html[dir='rtl'] .metric-bar, html[dir='rtl'] .measurement-strip { direction: rtl; }
+html[dir='rtl'] .process-row > span:first-child { justify-content: flex-start; }
+html[dir='rtl'] .brand-copy, html[dir='rtl'] .topbar-titles { text-align: right; }
+html[dir='rtl'] .hero-copy { text-align: right; }
+html[dir='rtl'] .section-action { margin-left: 0; }
+html[dir='rtl'] .open-hint { margin-left: 0; margin-right: auto; }
+html[dir='rtl'] .nav-count { margin-left: 0; margin-right: auto; }
+html[dir='rtl'] .badge { direction: rtl; }
+html[dir='rtl'] .action-pill svg { transform: none; }
+html[dir='rtl'] .command-row code { direction: ltr; text-align: left; }
+html[dir='rtl'] .chat-message.out { justify-content: flex-start; }
+html[dir='rtl'] .chat-message.in { justify-content: flex-end; }
+html[dir='rtl'] .chat-message.out .chat-bubble { border-bottom-right-radius: 13px; border-bottom-left-radius: 4px; }
+html[dir='rtl'] .chat-message.in .chat-bubble { border-bottom-left-radius: 13px; border-bottom-right-radius: 4px; }
+html[dir='rtl'] .app-atmosphere .atmo-a { left: auto; right: 28%; }
+html[dir='rtl'] .app-atmosphere .atmo-b { right: auto; left: -220px; }
+html[dir='rtl'] .opportunity-card, html[dir='rtl'] .glass-card, html[dir='rtl'] .page { text-align: right; }
+html[dir='rtl'] .opportunity-top { flex-direction: row; }
+html[dir='rtl'] .score-ring { flex-shrink: 0; }
+@media (max-width: 760px) {
+  html[dir='rtl'] .sidebar { left: auto; right: 0; transform: translateX(102%); }
+  html[dir='rtl'] .sidebar.sidebar-open { transform: translateX(0); }
+  html[dir='rtl'] .nav-item.active::before { left: auto; right: -14px; }
+}
+html[dir='rtl'] .field input, html[dir='rtl'] .field select, html[dir='rtl'] .search-field input, html[dir='rtl'] .hunter-form input, html[dir='rtl'] .wizard-form input { text-align: right; }
+html[dir='rtl'] input[dir='ltr'], html[dir='rtl'] .mono[dir='ltr'] { text-align: left; }
+html[dir='rtl'] .input-with-icon > svg { left: auto; right: 10px; }
+html[dir='rtl'] .input-with-icon input { padding-left: 11px; padding-right: 32px; }
+html[dir='rtl'] .wizard-progress { direction: rtl; }
+html[dir='rtl'] .wizard-progress i { margin-left: auto; margin-right: 0; }
+html[dir='rtl'] .wizard-footer .btn-primary svg, html[dir='rtl'] .wizard-footer .btn-ghost svg { transform: none; }
+html[dir='rtl'] .wizard-step-index { margin-left: 0; }
+html[dir='rtl'] .field small { text-align: right; }
+html[dir='rtl'] .wizard-rail-foot { direction: rtl; }
+
+html[dir='rtl'] .wizard-progress { display: flex; flex-direction: row; justify-content: flex-end; }
+html[dir='rtl'] .wizard-progress i { margin: 0; }

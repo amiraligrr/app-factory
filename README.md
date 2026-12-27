@@ -1,58 +1,545 @@
-<div align="center">
+# AppFactory AI
 
-# ⚙️ AppFactory
-### Autonomous Android Application Production Line
+<div dir="rtl">
 
-**Created & Exclusively Owned by [Amiraligrr](https://github.com/amiraligrr)**
+**کارخانهٔ خودمختار اپلیکیشن اندروید — فارسی‌محور، متصل به اکوسیستم ARION، با انتشار خودکار در مایکت**
 
-*Built for the ARION Ecosystem — One Infrastructure. One Identity. Multiple Applications.*
+> **مالک و سازنده:** [Amiraligrr](https://github.com/amiraligrr) — این پروژه، پنل، قالب اندروید، عامل‌های خودکار و اکوسیستم **ARION** متعلق به Amiraligrr هستند.
+>
+> **Powered by ARION** — ARION (Amiraligrr Resource & Intelligence Operations Network) زیرساخت هویت، تحلیل، تبلیغات، همگام‌سازی ابری و برندینگ اکوسیستم اپ‌های این کارخانه است.
 
-`founded by Amiraligrr, for everyone, everywhere`
-`Powered by ARION`
+AppFactory AI یک خط تولید نرم‌افزار خودمختار است که بدون توقف ایده‌های واقعی کاربران را از فروشگاه‌ها و منابع وب کشف می‌کند، آن‌ها را امتیازدهی می‌کند، اپلیکیشن‌های کامل Kotlin/Jetpack Compose می‌سازد، روی دستگاه واقعی/Genymotion تست می‌کند، اسکرین‌شات و آیکون تولید می‌کند، به ARION وصل می‌کند و در مایکت منتشر می‌کند — همهٔ این‌ها با کنترل کامل مالک از پنل فارسی، ربات تلگرام و API.
 
 </div>
 
 ---
 
-## 🔒 Ownership & Exclusivity Notice
-**AppFactory is a proprietary system designed, engineered, and owned solely by Amiraligrr.**
-This repository and its entire pipeline (ideation agents, code generation, branding automation, packaging, and ARION integration) belong exclusively to Amiraligrr. No part of this system may be copied, redistributed, resold, or claimed without explicit written permission.
+## فهرست مطالب
+
+- [مالکیت و اعتبار](#مالکیت-و-اعتبار)
+- [ARION و نقش آن در AppFactory](#arion-و-نقش-آن-در-appfactory)
+- [قابلیت‌های کلیدی](#قابلیت‌های-کلیدی)
+- [معماری و اجزا](#معماری-و-اجزا)
+- [ساختار مخزن](#ساختار-مخزن)
+- [پیش‌نیازها](#پیش‌نیازها)
+- [نصب و راه‌اندازی سریع](#نصب-و-راه‌اندازی-سریع)
+- [راه‌اندازی بومی (بدون داکر)](#راه‌اندازی-بومی-بدون-داکر)
+- [پیکربندی و محیط اجرا](#پیکربندی-و-محیط-اجرا)
+- [راهنمای استفاده](#راهنمای-استفاده)
+- [چرخهٔ ساخت و دروازه‌های کیفیت](#چرخهٔ-ساخت-و-دروازه‌های-کیفیت)
+- [یکپارچه‌سازی‌ها](#یکپارچه‌سازی‌ها)
+- [کنترل مصرف رم و توقف کامل](#کنترل-مصرف-رم-و-توقف-کامل)
+- [امنیت و اطلاعات حساس](#امنیت-و-اطلاعات-حساس)
+- [تست‌ها و عیب‌یابی](#تست‌ها-و-عیب‌یابی)
+- [محدودیت‌ها و نقشهٔ راه](#محدودیت‌ها-و-نقشهٔ-راه)
+- [مستندات بیشتر](#مستندات-بیشتر)
+- [لایسنس](#لایسنس)
 
 ---
 
-## 🔗 How AppFactory Works with ARION
-AppFactory is not a standalone tool — it is the **creation engine** paired with **ARION (Amiraligrr Resources & Infrastructure Operations Network)** as the **shared backend & control center**.
+## مالکیت و اعتبار
 
-- **AppFactory (Builder):** Discovers ideas, writes code, designs icons/themes, wires monetization, and prepares store submissions.
-- **ARION (Nervous System):** Instantly connects every generated app to:
-  - **Central Identity & Login with ARION**
-  - **Analytics & Event Tracking**
-  - **Dynamic Data Engine & Schema Validation**
-  - **Remote Config & Feature Flags**
-  - **Internal Ad Network & Our Apps Cross-Promotion**
-  - **Central Support & Crash/Error Logs**
-  - **`Powered by ARION` Branding**
+| مورد | توضیح |
+|---|---|
+| مالک و توسعه‌دهنده | **Amiraligrr** — GitHub: [@amiraligrr](https://github.com/amiraligrr) |
+| اکوسیستم | **ARION** — Amiraligrr Resource & Intelligence Operations Network |
+| لایسنس | MIT — Copyright © 2026 Amiraligrr |
+| مخزن | [github.com/amiraligrr/app-factory](https://github.com/amiraligrr/app-factory) |
 
-Every app born from AppFactory enters the world already connected to the ARION ecosystem, with isolated data, dedicated API keys, and zero repeated boilerplate.
+این پروژه به‌صورت اختصاصی برای مالک و اکوسیستم ARION طراحی و توسعه داده شده است. همهٔ اپ‌های تولیدشده با برندینگ «Powered by ARION» و اتصال کامل به ARION ساخته می‌شوند.
 
 ---
 
-## 🚀 Core Pipeline
-1. **Idea & Market Signal Analysis**
-2. **Autonomous Architecture & Code Generation**
-3. **Branding, Icon & Visual Identity Generation**
-4. **ARION SDK / API Auto-Integration**
-5. **Monetization Setup (Tapsell Ads + Myket/Bazaar Billing)**
-6. **Quality Checks, Signing & Store Package Preparation**
+## ARION و نقش آن در AppFactory
+
+**ARION** (Amiraligrr Resource & Intelligence Operations Network) پلتفرم مرکزی مالک برای هویت، تحلیل، تبلیغات، همگام‌سازی و مدیریت اپلیکیشن‌هاست. AppFactory در دو سطح با ARION کار می‌کند:
+
+### ۱. اتصال خودکار هر اپ تولیدشده به ARION
+
+- ثبت/به‌روزرسانی خودکار اپ در ARION با `packageName` یکتا
+- ساخت OAuth redirect با الگوی `arion-<package>://oauth/callback`
+- فعال‌سازی ماژول‌ها: `analytics, records, ads, remote_config, branding, error_reports, cloud_sync`
+- ایجاد schema رخداد `app_action`
+- تزریق **فقط کلید عمومی** (`arion_pk_…`) به `BuildConfig` — هیچ کلید خصوصی یا رمزی داخل APK قرار نمی‌گیرد
+- فعال‌سازی `AppIntro` با نام و آیکون اپ، خط واحد `Powered by ARION` و نام کامل ARION
+- ورود با ARION در تنظیمات (`ArionAccountCard`)، پشتیبانی ARION (`ArionSupportCard`)، اطلاعیهٔ نگهداری (`ArionMaintenanceNotice`)، همگام‌سازی ابری اختیاری (`ArionCloudSync`)
+- ثبت خودکار `app_open`، نشست‌ها، رویدادهای صفحه و رکوردهای `app_action`
+- جایگاه تبلیغات خانه: `ArionAdSlot("home_native")` در تمام اپ‌ها الزامی است
+
+### ۲. اتصال خود AppFactory به ARION
+
+- اتصال مالک به پنل ARION در **تنظیمات → اکوسیستم ARION** (اطلاعات ورود رمزنگاری‌شده ذخیره می‌شود)
+- تست اتصال ARION، بررسی وضعیت زندهٔ اپ‌ها و ماژول‌ها در صفحهٔ **اپ‌های من**
+- خروجی هر اپ شامل `ARION_INTEGRATION.md` و متادیتای اتصال ARION (بدون هیچ راز یا کلید خصوصی)
+
+راهنمای کامل و قانون‌نامهٔ اتصال ARION: [`docs/ARION_INTEGRATION.md`](docs/ARION_INTEGRATION.md)
 
 ---
 
-## 🛡 Security
-All store credentials, API keys, signing keystores, and environment secrets are excluded via `.gitignore` and loaded strictly from secure local configuration.
+## قابلیت‌های کلیدی
+
+### کشف و پژوهش خودکار (Idea Hunter)
+- جست‌وجوی واقعی در مایکت، کافه‌بازار، گوگل‌پلی و منابع وب مانند Hacker News، Stack Exchange، GitHub، Bing و Marginalia
+- تحلیل شکایت‌های واقعی کاربران، خوشه‌بندی و تولید فرصت‌های محصول
+- امتیازدهی شفاف فرصت‌ها با آستانهٔ قابل تنظیم (پیش‌فرض: `score >= 50`)
+- گزارش‌های فارسی RTL و JSON با کلیدهای انگلیسی
+- حافظهٔ پژوهشی در SQLite با تشخیص تکراری موضوعی و حذف غیرمخرب تکراری‌ها
+- جداسازی شواهد واقعی، تخمین‌ها و فرضیه‌ها؛ بدون ادعای درآمد یا آمار جعلی
+
+### خلبان خودکار پیوسته (AutoPilot)
+- **هرگز بیکار نمی‌ماند:** پژوهش، ساخت و انتشار پشت‌سرهم
+- چند بازوی هم‌زمان:
+  - ۱ بازوی پژوهش
+  - تا **۳ ساخت هم‌زمان** (حداکثر ۳)
+  - ۱ بازوی انتشار مایکت
+  - ۱ عامل کلیدها/درخواست‌ها (Myket/Tapsell/ARION)
+  - آپدیتر اپ‌های منتشرشده در زمان بیکاری
+  - بازوی تکامل خودکار (بهبود خود سیستم)
+- تأیید خودکار فرصت‌ها و ارسال خودکار برای بررسی مایکت (قابل خاموش‌کردن)
+- تلاش مجدد هوشمند برای فرصت‌ها/ساخت‌های ناموفق (حداکثر ۳ بار)
+- توقف کامل و شروع مجدد با یک دکمه یا فرمان تلگرام
+
+### ساخت اپ اندروید (Builder)
+- برنامه‌ریزی محصول توسط مدل OpenCode Go روی `opencode-go/deepseek-v4.1-flash`
+- قالب آمادهٔ Kotlin + Jetpack Compose با تم‌های تمیز `dark-glass` و `light` (قابل تغییر و ذخیره)
+- رابط فارسی راست‌به‌چپ، ساده و متعادل؛ ناوبری شیشه‌ای متحرک وسط‌چین (`ThemeNavBar`)، هدر تمیز (`ThemeHeader`)، کنترل اکشن درون‌خطی (`ThemeActionHost`) و هدر اطلاعات اپ در تنظیمات (`AppInfoHeader`)
+- بدون نام‌های داخلی تم/موتیف در UI؛ بدون طرح خام یا صفحهٔ دموی استارتر
+- قالب شامل نقشهٔ واقعی OpenStreetMap با `OsmMapView` (بدون نقشهٔ جعلی Canvas)
+- دو جایگاه تبلیغات در خانه برای هر اپ: ARION و Tapsell
+- تولید خودکار آیکون‌های حرفه‌ای (۲x supersampling، پس‌زمینهٔ گرادیانی، گلیف‌های دسته‌بندی، adaptive/mipmap) بدون API خارجی
+- کامپایل APK ریلیز امضاشده و خروجی کامل فروشگاه در پوشهٔ اپ
+- پیشوند بستهٔ اپ‌های جدید: `amiraligrr.appfactory.*` (اپ‌های قدیمی‌تر با `ir.appfactory.*` حفظ می‌شوند)
+- عنوان کوتاه (۲–۳ کلمه، حداکثر ۲۴ کاراکتر) و توضیحات فروشگاه مختصر (~۱۲۰–۱۸۰ کلمه، حداکثر ۱۴۰۰ کاراکتر)
+
+### دروازه‌های کیفیت (Quality Gates)
+- کامپایل موفق Kotlin/Gradle
+- اجرا و تست واقعی روی **Genymotion** (`127.0.0.1:6555`) — استفاده از Android AVD ممنوع است و به‌صورت خودکار مسدود/بسته می‌شود
+- بررسی نبود کرش، نبود متن‌های روی‌هم‌افتاده و نبود صفحهٔ استارتر یا نقشهٔ جعلی
+- حداقل ۵ و حداکثر ۱۰ اسکرین‌شات معتبر ۱۰۸۰×۱۹۲۰
+- اتصال واقعی ARION (OAuth ready و وضعیت connected)
+- وجود هر دو جایگاه تبلیغاتی ARION و Tapsell در صفحهٔ اصلی
+- بررسی قوانین فروشگاه مایکت/کافه‌بازار (بدون intent فروشگاه‌های دیگر، بدون ادعای فریبنده و...)
+- صدور ۱۰۰٪ فقط پس از عبور از همهٔ بررسی‌ها
+
+### انتشار خودکار در مایکت (Myket)
+- عامل `scripts/myket-publish.mjs` با ورود مبتنی بر نشست مرورگر (Playwright فقط برای ورود و گرفتن کوکی) و آپلود/API کامل با `fetch` و TUS chunked
+- ذخیرهٔ امن اطلاعات پنل و کوکی‌ها خارج از مخزن
+- ایجاد/رزرو اپ، آپلود آیکون و اسکرین‌شات‌ها، دسته‌بندی، عنوان و توضیحات فارسی/انگلیسی
+- دریافت خودکار کلید عمومی پرداخت درون‌برنامه‌ای (RSA) و ساخت SKU در صورت نیاز
+- ارسال خودکار `can-send` → `confirm` برای بررسی
+- جلوگیری از ارسال تکراری (idempotent) و تشخیص اپ‌های در حال بررسی/منتشرشده
+- مدیریت سقف روزانهٔ ساخت اپ جدید در مایکت: ثبت وضعیت و تلاش مجدد خودکار روز بعد
+- مسیر انتشار آپدیت برای اپ‌های منتشرشده (به‌صورت best-effort)
+
+### تپسل و عامل کلیدها (Key Agent)
+- عامل `scripts/key-agent.mjs` با نشست پایدار و پروفایل اختصاصی برای ورود به پنل تپسل
+- خواندن توکن Bearer از نشست معتبر، ساخت خودکار اپ و سه Zone (بنر، بنر همسان، ویدیو جایزه‌ای)
+- تزریق کلیدها و Zone IDها به `BuildConfig` اپ در ساخت/آپدیت‌های بعدی
+- ذخیرهٔ امن کلیدها در `providerSecrets` رمزنگاری‌شده (خارج از مخزن)
+- پاسخ‌دهی خودکار به پرسش‌نامه‌های پرداخت مایکت با کلید عمومی و SKU دریافت‌شده
+- درخواست‌های عمومی/پرسش‌نامه‌ای اضافی غیرفعال‌اند؛ فقط درخواست‌های صریح API یا اپ‌های ARION وصل‌شده پردازش می‌شوند
+
+> وضعیت تپسل: جایگاه `TapsellAdSlot("home_native")`، تزریق خودکار `TAPSELL_APP_KEY` و Zone IDها آماده است. اتصال کامل SDK Mediation تپسل در نقشهٔ راه قرار دارد.
+
+### آپدیتر اپ‌های منتشرشده
+- در زمان بیکاری، اپ‌های منتشرشدهٔ متعلق به AppFactory را اسکن می‌کند
+- نظرات، امتیازها و نصب‌ها را می‌خواند، با AI تحلیل می‌کند و ساخت آپدیت را آغاز می‌کند
+- هم‌زمان‌سازی متادیتا و تاریخچهٔ آپدیت‌ها، محدودیت زمانی ۸ ساعته برای هر اپ
+- تلاش مجدد برای آپدیت‌های ناموفق پس از ۱۰ دقیقه
+
+### پنل فارسی و تلگرام
+- پنل وب React/TypeScript/Vite با تم‌های `dark-glass` و `light` (ذخیره‌شده)
+- صفحات: نمای کلی، شکارچی ایده، تاریخچهٔ پژوهش، فرصت‌ها، کارگاه ساخت، اپ‌های من، تکامل خودکار، کلیدها و درخواست‌ها، تلگرام، شبکه، منابع، تنظیمات
+- ربات تلگرام با منوهای دکمه‌ای inline، پیشرفت زندهٔ ساخت/پژوهش/انتشار، و کنترل کامل مالک
+- فقط شناسهٔ عددی مالک در چت خصوصی مجاز است؛ توکن‌ها و رمزها هرگز در تلگرام ارسال نمی‌شوند
+
+### مانیتورینگ و محافظت از سیستم
+- نگهبان OpenCode هر ۲۰ ثانیه سلامت سرویس را بررسی و در صورت نیاز خودکار راه‌اندازی مجدد می‌کند
+- محافظ حافظه با آستانه‌های هشدار/بحرانی/بازیابی قابل تنظیم
+- آزادسازی خودکار Genymotion بیکار، بستن مرورگر AI در فشار رم و توقف دیمن‌های بیکار Gradle/Kotlin
+- مسدودسازی و بستن هرگونه Android AVD غیرمجاز (فقط Genymotion مجاز است)
 
 ---
 
-<div align="center">
-  <b>Engineered by Amiraligrr</b><br/>
-  <i>AppFactory builds the apps. ARION runs the ecosystem.</i>
-</div>
+## معماری و اجزا
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  پنل وب / Tauri  (React 19 + TypeScript + Vite)             │
+│  http://127.0.0.1:8088  (gateway با تزریق توکن سمت سرور)    │
+└───────────────────────┬─────────────────────────────────────┘
+                        │ HTTP /api/*
+┌───────────────────────▼─────────────────────────────────────┐
+│  هستهٔ Fastify + SQLite WAL  (127.0.0.1:4781)               │
+│  AutoPilot · Research · Build · ARION · Myket · Upgrader    │
+│  Evolution · Requests/KeyAgent · Telegram · ResourceManager │
+└───────┬───────────────────────────────┬─────────────────────┘
+        │ HTTP (loopback + token)       │ OpenCode HTTP API
+┌───────▼──────────────────┐   ┌────────▼────────────────────┐
+│ Build Runner روی هاست    │   │ OpenCode Go                 │
+│ 127.0.0.1:4790           │   │ 127.0.0.1:12483             │
+│ Gradle · ADB · Genymotion│   │ deepseek-v4.1-flash         │
+│ Myket/Tapsell agents     │   └─────────────────────────────┘
+└───────┬──────────────────┘
+        │
+┌───────▼──────────────────┐
+│ Android SDK / Genymotion │
+│ 127.0.0.1:6555           │
+└──────────────────────────┘
+```
+
+| سرویس | آدرس پیش‌فرض | توضیح |
+|---|---|---|
+| پنل وب و gateway | `http://127.0.0.1:8088` | UI فارسی؛ توکن API فقط سمت سرور تزریق می‌شود |
+| هستهٔ AppFactory | `http://127.0.0.1:4781` | Fastify + SQLite WAL |
+| Build Runner میزبان | `http://127.0.0.1:4790` | Gradle، تست دستگاه، عامل‌های Myket/Tapsell |
+| سرویس OpenCode | `http://127.0.0.1:12483` | مدل `opencode-go/deepseek-v4.1-flash` |
+| Genymotion | `127.0.0.1:6555` | تنها دستگاه مجاز تست (`Genymotion Phone`) |
+| پروکسی Psiphon (اختیاری) | `127.0.0.1:8081` | HTTP/SOCKS5 با رفتار fail-closed |
+
+---
+
+## ساختار مخزن
+
+```
+app-factory/
+├── backend/                 # هستهٔ Node.js/TypeScript (Fastify + SQLite)
+│   ├── src/
+│   │   ├── api/             # مسیرهای HTTP و کنترل‌ها
+│   │   ├── autopilot/       # خلبان خودکار چندبازویی
+│   │   ├── research/        # شکارچی ایده، منابع و امتیازدهی
+│   │   ├── build/           # برنامه‌ریزی، ساخت، کیفیت و خروجی
+│   │   ├── arion/           # اتصال به ARION (ثبت اپ، OAuth، ماژول‌ها)
+│   │   ├── myket/           # انتشار و API مایکت
+│   │   ├── apps/            # آپدیتر اپ‌های منتشرشده
+│   │   ├── requests/        # عامل کلیدها و پرسش‌نامه‌ها
+│   │   ├── evolution/       # تکامل خودکار
+│   │   ├── resource/        # مانیتور RAM/Swap و آستانه‌ها
+│   │   ├── network/         # مدیریت پروکسی و تست نشت
+│   │   ├── telegram/        # ربات تلگرام
+│   │   └── ...
+│   └── test/                # تست‌های واحد و یکپارچه
+├── desktop/                 # پنل React/TS/Vite + پیکربندی Tauri 2
+├── templates/android/       # قالب Kotlin/Compose + arion-sdk.aar
+├── scripts/
+│   ├── build-runner.mjs     # runner میزبان (Gradle/ADB/عامل‌ها)
+│   ├── myket-publish.mjs    # عامل انتشار مایکت
+│   ├── key-agent.mjs        # عامل کلیدهای Myket/Tapsell
+│   ├── app-icon.py          # موتور آیکون‌ساز
+│   ├── docker.sh / start.sh / stop.sh / install.sh / doctor.sh / backup.sh
+│   └── ...
+├── docker/                  # gateway وب و entrypoint کانتینر
+├── docs/                    # مستندات معماری، ARION، مایکت، تپسل، امنیت
+├── config/                  # نمونهٔ systemd user service
+├── Dockerfile / docker-compose.yml
+├── .env.example
+├── LICENSE                  # MIT © 2026 Amiraligrr
+└── README.md
+```
+
+مسیرهای دادهٔ محلی (خارج از مخزن):
+
+| مورد | مسیر |
+|---|---|
+| کانفیگ عمومی | `~/.config/appfactory/config.json` (0600) |
+| رازهای رمزنگاری‌شده | `~/.config/appfactory/secrets.json` (AES-256-GCM، 0600) |
+| توکن runtime | `~/.config/appfactory/runtime.json` (0600) |
+| پایگاه‌داده | `~/.local/share/appfactory/appfactory.db` (WAL) |
+| لاگ‌ها | `~/.local/share/appfactory/logs/` |
+| گزارش‌ها | `~/.local/share/appfactory/reports/` |
+| بکاپ‌ها | `~/.local/share/appfactory/backups/` |
+| ورک‌اسپیس ساخت | `~/.local/share/appfactory/workspace/` و `~/AppFactoryBuilds/` |
+| خروجی اپ‌ها | `~/Desktop/AppFactoryApps/<نام اپ>/` |
+| keystore انتشار | `~/AppFactoryBuilds/keystores/` (فقط روی هاست، نه در کانتینر) |
+
+---
+
+## پیش‌نیازها
+
+- **Linux** (Ubuntu توصیه می‌شود)
+- **Node.js 22.5+** و `npm` (توسعه با Node 24)
+- **Docker Engine** برای حالت وب (Docker Desktop روی لینوکس به‌خاطر VM و loopback توصیه نمی‌شود)
+- **Java 17/21**، **Android SDK** (`~/Android/Sdk`) و کش Gradle
+- **Genymotion** با دستگاه `Genymotion Phone` روی `127.0.0.1:6555` (تست دستگاه فقط با Genymotion؛ Android AVD ممنوع)
+- **OpenCode CLI** نصب‌شده و متصل به مدل `opencode-go/deepseek-v4.1-flash`
+- مرورگر Chromium/Playwright برای ورود به پنل‌های مایکت/تپسل (در صورت استفاده از عامل‌ها)
+- پروکسی Psiphon محلی (اختیاری اما برای رفتار fail-closed توصیه‌شده)
+- حساب‌های مالک: ARION، مایکت، تپسل و ربات تلگرام (اطلاعات آن‌ها فقط در پنل/رمزنگاری‌شده وارد می‌شود)
+
+---
+
+## نصب و راه‌اندازی سریع
+
+### حالت Docker (پیشنهادی)
+
+```bash
+git clone https://github.com/amiraligrr/app-factory.git
+cd app-factory
+./scripts/docker.sh up
+# پنل: http://127.0.0.1:8088
+```
+
+- `scripts/docker.sh up` تصویر را در صورت نیاز می‌سازد، کانتینر را با `network_mode: host` بالا می‌آورد و **Build Runner میزبان** را نیز اجرا می‌کند.
+- کانتینر با کاربر غیر-root (`1000:1000`)، فایل‌سیستم read-only، `cap_drop: ALL`، `no-new-privileges` و `tmpfs` اجرا می‌شود.
+- UI از طریق gateway محلی با هسته صحبت می‌کند و توکن API هرگز وارد مرورگر نمی‌شود.
+- توقف کامل:
+
+```bash
+./scripts/docker.sh down
+# یا
+./scripts/stop.sh --docker
+```
+
+`down`/`stop.sh --docker` کانتینر، Build Runner میزبان، سرویس OpenCode و دیمن‌های Gradle/Kotlin باقی‌مانده را متوقف می‌کند و داده‌های پژوهشی را حفظ می‌کند.
+
+### دستورات مفید
+
+```bash
+./scripts/docker.sh status     # وضعیت کانتینر و سلامت
+./scripts/docker.sh logs       # لاگ کانتینر
+./scripts/docker.sh rebuild    # بازسازی تصویر و اجرای مجدد
+./scripts/doctor.sh            # بررسی سلامت سیستم و سرویس‌ها
+./scripts/backup.sh            # بکاپ از داده‌ها
+```
+
+---
+
+## راه‌اندازی بومی (بدون داکر)
+
+```bash
+./scripts/install.sh --enable-service   # نصب در home، بدون sudo، سرویس systemd اختیاری
+./scripts/start.sh
+./scripts/doctor.sh
+```
+
+`scripts/install.sh` فقط در پوشهٔ کاربر نصب می‌کند و اگر ابزار Rust/WebKitGTK موجود باشد نسخهٔ دسکتاپ Tauri را می‌سازد؛ در غیر این صورت پنل وب Docker در دسترس است.
+
+### ویزارد اولین اجرا
+
+در اولین اجرا (یا از **تنظیمات → اجرای مجدد ویزارد**) ده گام واقعی اجرا می‌شود:
+
+1. خوش‌آمدگویی و نام مالک
+2. بررسی سازگاری سیستم
+3. اتصال به سرویس OpenCode
+4. تأیید مدل DeepSeek V4.1 Flash
+5. توکن تلگرام و شناسهٔ عددی مالک (قابل رد کردن صریح با هشدار)
+6. تشخیص پروکسی Psiphon
+7. تست اتصال و اثبات fail-closed
+8. محدودیت‌های حافظه
+9. دیاگنوستیک کامل
+10. شروع
+
+خطای اتصال/نشت یا تنظیمات کلیدی بی‌صدا رد نمی‌شوند و وضعیت واقعی نمایش داده می‌شود.
+
+---
+
+## پیکربندی و محیط اجرا
+
+`~/.config/appfactory/config.json` شامل تنظیمات عمومی است؛ رازها در `secrets.json` با AES-256-GCM رمزنگاری می‌شوند. متغیرهای محیطی نمونه (بدون راز واقعی) در `.env.example` آمده‌اند:
+
+```bash
+APPFACTORY_CONFIG_DIR=~/.config/appfactory
+APPFACTORY_DATA_DIR=~/.local/share/appfactory
+APPFACTORY_DB_FILE=~/.local/share/appfactory/appfactory.db
+APPFACTORY_PORT=4781
+APPFACTORY_WORKSPACE_DIR=~/.local/share/appfactory/workspace
+APPFACTORY_OPENCODE_URL=http://127.0.0.1:12483
+APPFACTORY_LOG_LEVEL=info
+```
+
+بخش‌های اصلی کانفیگ:
+
+- `autopilot`: فعال/غیرفعال، `minScore` (پیش‌فرض ۵۰)، `autoResearch`، `autoApprove`، `maxConcurrentBuilds` (۱ تا ۳)
+- `resources`: آستانه‌های رم آزاد (هشدار/بحرانی/بازیابی)، فاصلهٔ مانیتورینگ، سقف پژوهش هم‌زمان، زمان بستن مرورگر بیکار
+- `build`: مسیر Android SDK، URL عامل میزبان، تایم‌اوت، تعداد تلاش‌ها
+- `arion`: فعال‌سازی، آدرس API، ثبت خودکار اپ، ساخت خودکار schema، دسته‌بندی پیش‌فرض
+- `myket`: بازوی انتشار، ارسال خودکار برای بررسی، آدرس پنل
+- `evolution`: فعال‌سازی و فاصلهٔ تکامل خودکار
+- `telegram`: فعال‌سازی، شناسهٔ مالک، polling
+- `network`: پروکسی HTTP/SOCKS5، سیاست دامنه‌ها و تست سلامت
+
+> رازها (رمز عبور/نشست مایکت و تپسل، نام کاربری/رمز ARION، توکن ربات، توکن API و...) هرگز در مخزن، لاگ‌ها یا پیام‌های تلگرام نوشته نمی‌شوند.
+
+---
+
+## راهنمای استفاده
+
+### پنل وب
+
+- **نمای کلی:** وضعیت خلبان خودکار، ساخت‌های جاری، پژوهش، وضعیت انتشار، سلامت مدل و رم؛ دکمهٔ **کنترل رم و توقف** (تنظیم آستانه‌ها، پریست‌های کم/متعادل/زیاد، آزادسازی فوری رم، بررسی/راه‌اندازی OpenCode و توقف کامل)
+- **شکارچی ایده / تاریخچه / فرصت‌ها:** شروع پژوهش، مشاهدهٔ گزارش‌ها، تأیید/رد فرصت‌ها
+- **کارگاه ساخت:** پیشرفت ساخت‌ها با درصد و فاز (برنامه‌ریزی، کدنویسی، کامپایل، تست، تحویل)
+- **اپ‌های من:** آیکون، اسکرین‌شات، APK، وضعیت ARION، وضعیت و لینک مایکت، انتشار دستی
+- **تکامل خودکار:** چرخه‌های بهبود خود سیستم
+- **کلیدها و درخواست‌ها:** پرسش‌نامه‌های Myket/Tapsell و وضعیت پاسخ خودکار
+- **شبکه / منابع / تنظیمات:** پروکسی، آستانه‌های رم، ARION، پنل‌های فروشگاه، تم
+
+### ربات تلگرام
+
+فقط شناسهٔ عددی مالک در چت خصوصی مجاز است. فرمان‌های اصلی:
+
+`/start` · `/help` · `/status` · `/menu` · `/idea` · `/ideas` · `/build` · `/deploy` · `/apps` · `/app` · `/requests` · `/keys` · `/evolve` · `/autopilot` · `/research` · `/pause` · `/resume` · `/stop` · `/stopall` · `/halt` · `/history` · `/network` · `/ram` · `/settings` · `/report`
+
+پیشرفت ساخت/پژوهش/انتشار با پیام‌های زنده و درصد به‌روزرسانی می‌شود و دکمه‌های inline برای تأیید/ساخت/انتشار/مدیریت کلیدها در دسترس‌اند.
+
+### APIهای کنترل (نمونه)
+
+همهٔ مسیرها پشت توکن API هستند (در حالت وب از طریق gateway تزریق می‌شوند):
+
+```text
+GET  /api/health
+GET  /api/overview
+POST /api/control/stop-all           # توقف کامل بازوها + لغو ساخت‌ها + آزادسازی رم
+POST /api/control/start              # شروع مجدد + فعال‌سازی خلبان خودکار
+POST /api/control/free-memory        # بستن Genymotion/AVD و دیمن‌های بیکار Gradle
+POST /api/control/ensure-opencode    # بررسی/راه‌اندازی سرویس OpenCode
+POST /api/myket/deploy/:buildId      # صف انتشار دستی/مجدد در مایکت
+GET  /api/myket/deploy/status
+GET  /api/upgrader/status
+POST /api/upgrader/tick
+```
+
+---
+
+## چرخهٔ ساخت و دروازه‌های کیفیت
+
+```
+فرصت تأییدشده (یا تولید خودکار AutoPilot)
+  → برنامه‌ریزی محصول (JSON + پرامپت ساخت فارسی)
+  → ساخت ورک‌اسپیس از قالب + DESIGN_DNA + Brand
+  → کدنویسی اپ کامل با عامل OpenCode
+  → کامپایل Gradle (با تلاش‌های اصلاح خطا)
+  → APK ریلیز امضاشده
+  → تست روی Genymotion + اسکرین‌شات‌ها (۵ تا ۱۰)
+  → دروازه‌های کیفیت (کرش/هم‌پوشانی/ARION/تبلیغات/نقشه واقعی/قوانین فروشگاه)
+  → تولید آیکون و متادیتا/توضیحات فروشگاه
+  → خروجی در ~/Desktop/AppFactoryApps/<app>/
+  → ثبت/اتصال ARION + تزریق کلید عمومی
+  → صف انتشار مایکت (آپلود APK/آیکون/اسکرین‌شات/متن → بررسی)
+```
+
+هر اپ خروجی شامل این فایل‌هاست:
+
+```
+~/Desktop/AppFactoryApps/<نام اپ>/
+├── app-release.apk
+├── app-icon.png
+├── screenshots/01.png … (۵ تا ۱۰)
+├── STORE_DESCRIPTION.md
+├── DESCRIPTION.md
+├── ARION_INTEGRATION.md
+├── metadata.json
+└── updates.json
+```
+
+---
+
+## یکپارچه‌سازی‌ها
+
+### مایکت
+- ورود با نشست ذخیره‌شده و پروفایل مرورگر (`/tmp/opencode/myket-profile`)؛ آپلود TUS و APIها با Node `fetch`
+- ارسال خودکار برای بررسی (`can-send` → `confirm`)، دریافت کلید عمومی RSA و ساخت SKU
+- محدودیت‌های فروشگاه و قوانین رد شدن (عنوان کوتاه، توضیحات مختصر، بدون intent فروشگاه دیگر) در پرامپت و دروازه‌ها اعمال می‌شوند
+- راهنمای کامل API: [`docs/MYKET_AGENT_GUIDE.md`](docs/MYKET_AGENT_GUIDE.md) و [`docs/STORE_RULES_MYKET_BAZAAR.md`](docs/STORE_RULES_MYKET_BAZAAR.md)
+
+### تپسل
+- عامل پایدار با پروفایل `/tmp/opencode/tapsell-agent-me` و ذخیرهٔ وضعیت در `/tmp/opencode/tapsell-state.json`
+- ساخت خودکار اپ و ۳ Zone و ذخیرهٔ رمزنگاری‌شدهٔ کلیدها/Zoneها
+- راهنمای کامل: [`docs/TAPSELL_AGENT_GUIDE.md`](docs/TAPSELL_AGENT_GUIDE.md)
+
+### ARION
+- ماژول‌های اجباری: analytics، records، ads، remote_config، branding، error_reports، cloud_sync
+- راهنمای کامل: [`docs/ARION_INTEGRATION.md`](docs/ARION_INTEGRATION.md)
+
+---
+
+## کنترل مصرف رم و توقف کامل
+
+AppFactory چند لایه محافظت از رم دارد:
+
+1. **پنل → نمای کلی → کنترل رم و توقف**
+   - نمایش زندهٔ رم آزاد/کل، سواپ و مصرف OpenCode
+   - انتخاب پریست: **مصرف کم** (۱ ساخت، هشدار ۱۹۰۰MB، بحرانی ۱۲۰۰MB، بستن مرورگر ۲ دقیقه)، **متعادل** (۲ ساخت، ۱۴۰۰/۸۰۰، ۵ دقیقه)، **زیاد** (۳ ساخت، 1100/650، ۱۰ دقیقه)
+   - اسلایدر دستی آستانه‌های هشدار/بحرانی، حداکثر ساخت هم‌زمان و زمان بستن مرورگر بیکار
+   - **آزادسازی رم الآن:** بستن Genymotion بیکار، بستن AVD غیرمجاز، توقف دیمن‌های بیکار Gradle/Kotlin
+   - **توقف کامل:** توقف خلبان خودکار، پژوهش، ساخت‌های جاری، صف، انتشار، عامل کلیدها، آپدیتر و تکامل + آزادسازی رم
+   - **شروع مجدد:** بازگرداندن همهٔ بازوها
+2. **محافظ خودکار:**
+   - زیر آستانهٔ هشدار: فقط یک ساخت جدید شروع می‌شود و مرورگر/امولاتور بیکار آزاد می‌شود
+   - زیر آستانهٔ بحرانی یا سواپ ≥ ۹۰٪: هیچ ساخت/پژوهش جدیدی شروع نمی‌شود و مرورگر AI بسته می‌شود
+   - نگهبان OpenCode هر ۲۰ ثانیه سرویس را بررسی و در صورت نیاز احیا می‌کند
+3. **خاموش کردن کامل (کانتینر و فرآیندهای میزبان):**
+
+```bash
+./scripts/stop.sh --docker
+# یا
+./scripts/docker.sh off
+```
+
+این دستور کانتینر AppFactory، Build Runner، سرویس OpenCode و دیمن‌های Gradle/Kotlin را متوقف می‌کند. برای جلوگیری از اجرای خودکار کانتینر پس از ری‌استارت داکر:
+
+```bash
+DOCKER_HOST=unix:///var/run/docker.sock docker update --restart=no appfactory
+```
+
+> سرویس `localsearch-3` (ایندکسر جست‌وجوی GNOME) جزو AppFactory نیست و ممکن است رم زیادی مصرف کند؛ در صورت نیاز می‌توانید با `systemctl --user stop localsearch-3.service` موقتاً متوقفش کنید.
+
+---
+
+## امنیت و اطلاعات حساس
+
+- هیچ رمز، توکن، کوکی، کلید خصوصی، keystore، فایل `.env` واقعی، دیتابیس runtime یا گزارش حساب‌های واقعی در این مخزن قرار ندارد.
+- رازها فقط در `~/.config/appfactory/secrets.json` با **AES-256-GCM** ذخیره می‌شوند (رمزنگاری‌شده، ۰۶۰۰).
+- توکن API فقط روی دیسک محلی (`runtime.json`) و در gateway سمت سرور است؛ مرورگر توکن را نمی‌بیند.
+- Build Runner فقط روی `127.0.0.1` گوش می‌دهد و درخواست‌ها را با توکن بررسی می‌کند.
+- کانتینر با کاربر غیر-root، فایل‌سیستم read-only، حذف همهٔ capabilityها و `no-new-privileges` اجرا می‌شود.
+- ورود به پنل‌های مایکت/تپسل از طریق نشست مرورگر خود مالک انجام می‌شود؛ AppFactory کپچا را دور نمی‌زند و در صورت نیاز به ورود دستی، منتظر مالک می‌ماند.
+- گزارش‌های تولیدشده (`docs/*-report.json`، `docs/*PUBLISH_REPORT.md`) و پوشهٔ `reports/` در `.gitignore` هستند تا اطلاعات حساب/اپ‌ها ناخواسته کامیت نشوند.
+- اگر قصد مشارکت دارید، قبل از commit با `git status` و جست‌وجوی الگوهای حساس مطمئن شوید هیچ راز یا اطلاعات شخصی اضافه نشده است.
+
+---
+
+## تست‌ها و عیب‌یابی
+
+```bash
+cd backend
+npm run typecheck
+npm test                 # تست‌های واحد (۲۵ تست)
+npm run test:integration # تست یکپارچه با سرویس‌های زنده
+```
+
+- کامپایل قالب اندروید و تست‌های کیفیت در `backend/test/build-integration.test.ts` پوشش داده شده‌اند.
+- `./scripts/doctor.sh` وضعیت Node، OpenCode، Docker، پروکسی، هسته، حافظه و دیسک را بررسی می‌کند.
+- لاگ‌ها: `~/.local/share/appfactory/logs/` (از جمله `build-runner.log` و `opencode.log`) و `docker logs appfactory`.
+
+---
+
+## محدودیت‌ها و نقشهٔ راه
+
+- **تپسل:** جایگاه `TapsellAdSlot("home_native")` و تزریق کلید/Zone آماده است؛ اتصال کامل SDK Mediation تپسل در حال تکمیل است.
+- **مایکت:** مسیر انتشار اپ جدید کامل و مبتنی بر API است؛ مسیر انتشار آپدیت برای اپ‌های منتشرشده best-effort است. سقف روزانهٔ ساخت اپ جدید در مایکت به‌صورت خودکار مدیریت و روز بعد دوباره تلاش می‌شود.
+- **نشست‌های پنل (مایکت/تپسل):** در صورت انقضای نشست یا نیاز به کپچا، یک ورود دستی توسط مالک لازم است.
+- **Genymotion:** تنها دستگاه تست مجاز است؛ اگر Genymotion در دسترس نباشد تست دستگاه انجام نمی‌شود و از AVD استفاده نمی‌شود.
+- **مدل:** وابسته به سرویس OpenCode Go و مدل `opencode-go/deepseek-v4.1-flash`.
+- **پنل دسکتاپ Tauri:** پیکربندی و سورس آماده است؛ ساخت بستهٔ بومی به Rust/WebKitGTK روی هاست نیاز دارد.
+
+---
+
+## مستندات بیشتر
+
+- [معماری](docs/ARCHITECTURE.md)
+- [راهنمای ARION](docs/ARION_INTEGRATION.md)
+- [عملیات Docker](docs/DOCKER.md)
+- [مدل امنیتی](docs/SECURITY.md)
+- [راهنمای عامل مایکت](docs/MYKET_AGENT_GUIDE.md)
+- [راهنمای عامل تپسل](docs/TAPSELL_AGENT_GUIDE.md)
+- [قوانین فروشگاه مایکت/کافه‌بازار](docs/STORE_RULES_MYKET_BAZAAR.md)
+- [گزارش مهندسی](docs/ENGINEERING_REPORT.md)
+
+---
+
+## لایسنس
+
+MIT License — Copyright © 2026 **Amiraligrr**
+
+این پروژه و اکوسیستم ARION متعلق به Amiraligrr هستند. استفاده از نام و برندینگ ARION و «Powered by ARION» در اپ‌های تولیدشده بخشی از اکوسیستم مالک است.

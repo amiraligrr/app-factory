@@ -1,0 +1,36 @@
+# Dependencies and build output
+node_modules/
+dist/
+target/
+data/
+*.log
+*.tsbuildinfo
+
+# Local environment and secrets (never commit)
+.env
+.env.local
+secrets.json
+runtime.json
+*.db
+*.db-wal
+*.db-shm
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# Desktop / Tauri generated files
+desktop/src-tauri/gen/
+desktop/src-tauri/target/
+
+# Android template generated files
+templates/android/.gradle/
+templates/android/app/build/
+templates/android/build/
+templates/android/local.properties
+
+# Local reports and generated account reports
+reports/
+machine-report.json
+docs/*-report.json
+docs/*PUBLISH_REPORT.md

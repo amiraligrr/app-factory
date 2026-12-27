@@ -1,0 +1,37 @@
+:root {
+  color-scheme: dark;
+  --bg-0: #06070f;
+  --bg-1: #080b18;
+  --bg-2: #0c1022;
+  --panel: rgba(19, 24, 45, 0.62);
+  --panel-solid: #11162b;
+  --panel-strong: rgba(16, 20, 38, 0.9);
+  --panel-soft: rgba(255, 255, 255, 0.032);
+  --stroke: rgba(255, 255, 255, 0.075);
+  --stroke-strong: rgba(255, 255, 255, 0.13);
+  --text: #f3f5ff;
+  --text-soft: #c8cfe8;
+  --muted: #98a1c2;
+  --dim: #6f7899;
+  --purple: #a47fff;
+  --purple-deep: #7c5cff;
+  --blue: #5e8dff;
+  --cyan: #5fe6ff;
+  --green: #5ce7b4;
+  --amber: #ffc96b;
+  --red: #ff7e92;
+  --pink: #f58bd8;
+  --radius-lg: 24px;
+  --radius-md: 18px;
+  --radius-sm: 12px;
+  --radius-pill: 999px;
+  --shadow-panel: 0 24px 70px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --shadow-pop: 0 30px 90px rgba(0, 0, 0, 0.55);
+  --font-display: 'Vazirmatn Variable', 'Vazirmatn', 'Segoe UI', 'Ubuntu', system-ui, sans-serif;
+  --font-body: 'Vazirmatn Variable', 'Vazirmatn', 'Segoe UI', 'Ubuntu', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', 'Consolas', monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 150ms var(--ease);
+  --t-med: 260ms var(--ease);
+  --sidebar-w: 252px;
+}
