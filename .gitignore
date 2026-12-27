@@ -40,3 +40,6 @@ passes.txt
 Pasted image.png
 Neon Persian AppFactory Dashboard.png
 appfactory-dashboard-reference.png
+
+# Hosted deployment secrets
+deploy/hosting-php/config.php

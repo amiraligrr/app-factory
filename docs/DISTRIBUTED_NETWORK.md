@@ -220,3 +220,18 @@ Central configuration (`distributed` section in config):
 - Pricing tier engine and premium product generation
 
 For an end-to-end multi-worker test: start central on one machine, enroll two workers (one can be a local worker pointing at `127.0.0.1:8088`), create tasks or let AutoPilot seed ideation, stop one worker mid-task, and confirm the task is recovered and completed by the other worker while the offline worker remains visible in the dashboard.
+
+
+## Hosted PHP/MySQL Central (shared hosting fallback)
+
+When a Node.js/Docker host is not available, the deploy/hosting-php/ folder provides a functional PHP 8 + MySQL central node for shared cPanel/CloudLinux hosting:
+
+- Owner login page with session cookie authentication
+- Built React dashboard served from the hosting docroot
+- Worker registration/heartbeat/claim/progress/complete/fail/sync/artifact endpoints
+- Adaptive scheduler with offline/lease recovery, role/capacity matching, research/idea/planning/Android-build pipeline, project/QA/pricing/event storage, analytics and activity
+- MySQL schema auto-created on first request; no credentials are stored in Git (see config.example.php)
+
+Deployment steps: deploy/hosting-php/README.md.
+
+Limitations on PHP-only shared hosting: it cannot execute the Android SDK, OpenCode, Playwright/Myket/Tapsell browser agents, or Node Fastify agents. Android build execution runs on Workers; Myket automatic publishing and ARION registration require the Node central or Worker-side tooling. The PHP central still coordinates the distributed network, stores projects/tasks/QA/pricing/events, and serves the full dashboard.
