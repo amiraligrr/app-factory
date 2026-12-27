@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.amiraligrr.arion.ARION
 import com.example.myapplication.ui.components.AppOnboarding
@@ -127,6 +128,13 @@ fun AppContent(
                 TapsellAdSlot(placement = "home_native")
                 if (selectedTab == 2) {
                     AppInfoHeader(appName = appName)
+                    Text(
+                        text = "ساخته‌شده توسط خط تولید خودکار اپلیکیشن Amiraligrr",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     ArionAccountCard(dark = dark)
                     ArionOurAppsCard(dark = dark)
                     ArionSupportCard(dark = dark)

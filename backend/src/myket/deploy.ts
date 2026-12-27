@@ -6,6 +6,8 @@ import type { TaskQueue } from '../queue/queue.js';
 import { paths } from '../config/index.js';
 import { appendExportedUpdate, getExportedApp, listExportedApps, updateExportedStoreMeta } from '../build/exports.js';
 import { getBuild } from '../db/builds.js';
+import { getDb } from '../db/index.js';
+import { pricingFromPlan } from '../monetization/pricing.js';
 import type { SecretRequestsService } from '../requests/service.js';
 import { audit } from '../db/research.js';
 import { bus } from '../lib/bus.js';
@@ -74,7 +76,17 @@ export class MyketDeployService {
     return listExportedApps().filter(app => this.needsDeploy(app));
   }
 
+  private exportedQa(app: ReturnType<typeof listExportedApps>[number]): Record<string, unknown> | null {
+    try {
+      const row = getDb().prepare(`SELECT qa_json FROM projects WHERE build_id=? ORDER BY updated_at DESC LIMIT 1`).get(app.buildId) as { qa_json?: string } | undefined;
+      if (!row?.qa_json) return null;
+      return JSON.parse(row.qa_json) as Record<string, unknown>;
+    } catch { return null; }
+  }
+
   private needsDeploy(app: ReturnType<typeof listExportedApps>[number]): boolean {
+    const qa = this.exportedQa(app);
+    if (qa && String(qa.status || '') === 'failed') return false;
     const status = app.store?.uploadStatus || (app.store?.published ? 'published' : 'not_uploaded');
     const pendingUpdateId = app.store?.pendingUpdateBuildId || '';
     const pendingUpdate = Boolean(pendingUpdateId || status === 'needs_update');
@@ -170,12 +182,19 @@ export class MyketDeployService {
       const billingAnswers = providerSecrets[`${app.packageName.toLowerCase()}:myket_billing`] || {};
       const planText = JSON.stringify(app.plan || {});
       const needsIap = /خرید درون|درون[‌\s]?برنامه|اشتراک|premium|iap|in.?app|billing|پرداخت درون/i.test(planText);
+      const projectRow = (() => { try { return getDb().prepare(`SELECT score, pricing_json, qa_json FROM projects WHERE build_id=? ORDER BY updated_at DESC LIMIT 1`).get(buildId) as Record<string, unknown> | undefined; } catch { return undefined; } })();
+      let projectQa: Record<string, unknown> = {};
+      try { projectQa = projectRow?.qa_json ? JSON.parse(String(projectRow.qa_json)) : {}; } catch { projectQa = {}; }
+      if (String(projectQa.status || '') === 'failed') {
+        throw new Error(`انتشار به‌دلیل ناموفق‌بودن دروازهٔ کیفیت (QA) مسدود شد: ${String(projectQa.summary || '')}`);
+      }
+      const pricing = pricingFromPlan(app.plan as Record<string, unknown>, Number(projectRow?.score || 60), { appName: app.appName });
       let products: Array<Record<string, unknown>> = [];
       try {
         if (billingAnswers.productsJson) products = JSON.parse(billingAnswers.productsJson) as Array<Record<string, unknown>>;
       } catch { products = []; }
-      if (!products.length && needsIap) {
-        products = [{ skuId: 'premium_unlock', farsiTitle: 'نسخهٔ کامل', price: 50000 }];
+      if (!products.length && (needsIap || pricing.products.length)) {
+        products = pricing.products.map(item => ({ skuId: item.skuId, farsiTitle: item.title, title: item.title, price: pricing.priceToman }));
       }
       const payload = {
         buildId,

@@ -23,7 +23,7 @@ import type { SelfImproveService } from '../evolution/service.js';
 import type { SecretRequestsService } from '../requests/service.js';
 import type { KeyAgentService } from '../requests/agent.js';
 import type { AppUpgradeService } from '../apps/upgrader.js';
-import { getDb } from '../db/index.js';
+import { getDb, now } from '../db/index.js';
 import {
   activeSession, audit, candidateStats, getCandidate, getSession, listAudit, listCandidates, listEvents,
   listProblems, listSessions, listSources, queueStats, recentEvents, updateCandidateStatus, type CandidateStatus,
@@ -35,6 +35,8 @@ import { topicOf } from '../research/memory.js';
 import { bus } from '../lib/bus.js';
 import { logger } from '../lib/logger.js';
 import { runDiagnostics } from '../diagnostics/index.js';
+import type { NetworkService } from '../network/service.js';
+import { decidePricing } from '../monetization/pricing.js';
 import { detectSystemProfile, effectiveBuildAgents } from '../system/profile.js';
 
 export interface ServerDeps {
@@ -55,6 +57,7 @@ export interface ServerDeps {
   requests: SecretRequestsService;
   keyAgent: KeyAgentService;
   upgrader: AppUpgradeService;
+  networkService: NetworkService;
 }
 
 const startedAt = Date.now();
@@ -80,7 +83,7 @@ function safeReportPath(filePath: string): string | null {
 }
 
 export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
-  const { configStore, resources, network, opencode, research, telegram, queue, browser, builds, arion, myket, myketDeploy, autopilot, evolution, requests, keyAgent, upgrader } = deps;
+  const { configStore, resources, network, opencode, research, telegram, queue, browser, builds, arion, myket, myketDeploy, autopilot, evolution, requests, keyAgent, upgrader, networkService } = deps;
   const app = Fastify({
     logger: false,
     bodyLimit: 512 * 1024,
@@ -107,6 +110,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
   app.addHook('onRequest', async (req, reply) => {
     if (req.method === 'OPTIONS') return;
     if (req.url === '/api/health' || req.url.startsWith('/api/health?')) return;
+    if (req.url === '/api/worker/register' || req.url.startsWith('/api/worker/')) return;
     const header = req.headers['x-appfactory-token'];
     const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
     const queryToken = typeof (req.query as { token?: string } | undefined)?.token === 'string' ? (req.query as { token: string }).token : '';
@@ -164,6 +168,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
       evolution: { enabled: config.evolution.enabled, version: evolution.status().genome.version, updatedAt: evolution.status().genome.updatedAt, summary: evolution.status().genome.summary, running: evolution.status().running, lastError: evolution.status().lastError },
       setup: config.app,
       system: detectSystemProfile(),
+      distributed: networkService.overview(),
     };
   };
 
@@ -185,6 +190,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
     myket: z.record(z.string(), z.unknown()).optional(),
     ui: z.record(z.string(), z.unknown()).optional(),
     app: z.record(z.string(), z.unknown()).optional(),
+    distributed: z.record(z.string(), z.unknown()).optional(),
     secrets: z.record(z.string(), z.unknown()).optional(),
   }).strict();
 
@@ -199,7 +205,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
       if (typeof secrets[key] === 'string') (secretPatch as Record<string, string>)[key] = (secrets[key] as string).trim();
     }
     try {
-      configStore.update({ opencode: patch.opencode, telegram: patch.telegram, network: patch.network, resources: patch.resources, research: patch.research, autopilot: patch.autopilot, evolution: patch.evolution, arion: patch.arion, myket: patch.myket, ui: patch.ui, app: patch.app }, secretPatch);
+      configStore.update({ opencode: patch.opencode, telegram: patch.telegram, network: patch.network, resources: patch.resources, research: patch.research, autopilot: patch.autopilot, evolution: patch.evolution, arion: patch.arion, myket: patch.myket, ui: patch.ui, app: patch.app, distributed: patch.distributed }, secretPatch);
     } catch (err) {
       return reply.code(400).send(errorBody(`Configuration rejected: ${(err as Error).message}`));
     }
@@ -370,6 +376,196 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
   app.post('/api/control/ensure-opencode', async () => {
     const result = await callRunner('/opencode/ensure', 40_000);
     return { ok: true, opencode: result };
+  });
+
+  // ---------- distributed worker network ----------
+  const workerTokenFrom = (req: FastifyRequest, body?: Record<string, unknown>): string => {
+    const header = req.headers['x-worker-token'];
+    return (Array.isArray(header) ? header[0] : header) || String(body?.deviceToken || body?.workerToken || '');
+  };
+
+  app.post('/api/worker/register', async (req, reply) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    try {
+      const result = networkService.registerWorker(body, req.ip || '');
+      return result;
+    } catch (err) {
+      const e = err as Error & { statusCode?: number };
+      return reply.code(e.statusCode || 400).send(errorBody(e.message || 'Worker registration failed', 'worker_register_failed'));
+    }
+  });
+
+  app.post('/api/worker/:id/heartbeat', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as Record<string, unknown>;
+    try {
+      return networkService.heartbeat(id, workerTokenFrom(req, body), body);
+    } catch (err) {
+      const e = err as Error & { statusCode?: number };
+      return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_auth_failed'));
+    }
+  });
+
+  app.post('/api/worker/:id/claim', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as Record<string, unknown>;
+    try {
+      return networkService.claimTask(id, workerTokenFrom(req, body), body);
+    } catch (err) {
+      const e = err as Error & { statusCode?: number };
+      return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_claim_failed'));
+    }
+  });
+
+  app.post('/api/worker/:id/tasks/:taskId/progress', async (req, reply) => {
+    const { id, taskId } = req.params as { id: string; taskId: string };
+    const body = (req.body || {}) as Record<string, unknown>;
+    try { return networkService.updateTaskProgress(id, workerTokenFrom(req, body), taskId, body); }
+    catch (err) { const e = err as Error & { statusCode?: number }; return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_progress_failed')); }
+  });
+
+  app.post('/api/worker/:id/tasks/:taskId/complete', async (req, reply) => {
+    const { id, taskId } = req.params as { id: string; taskId: string };
+    const body = (req.body || {}) as Record<string, unknown>;
+    try { return networkService.completeTask(id, workerTokenFrom(req, body), taskId, body); }
+    catch (err) { const e = err as Error & { statusCode?: number }; return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_complete_failed')); }
+  });
+
+  app.post('/api/worker/:id/tasks/:taskId/fail', async (req, reply) => {
+    const { id, taskId } = req.params as { id: string; taskId: string };
+    const body = (req.body || {}) as Record<string, unknown>;
+    try { return networkService.failTask(id, workerTokenFrom(req, body), taskId, body); }
+    catch (err) { const e = err as Error & { statusCode?: number }; return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_fail_failed')); }
+  });
+
+  app.post('/api/worker/:id/sync', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as Record<string, unknown>;
+    try { return networkService.syncFromWorker(id, workerTokenFrom(req, body), body); }
+    catch (err) { const e = err as Error & { statusCode?: number }; return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_sync_failed')); }
+  });
+
+  app.get('/api/network/overview', async () => networkService.overview());
+  app.get('/api/network/workers', async () => ({ workers: networkService.listWorkers(), stats: networkService.workerStats() }));
+  app.get('/api/network/workers/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const worker = networkService.getWorker(id);
+    if (!worker) return reply.code(404).send(errorBody('Worker not found', 'worker_not_found'));
+    const tasks = networkService.listTasks({ workerId: id, limit: 50 });
+    const history = networkService.getWorkerHistory(id, 80);
+    return { worker, tasks, history };
+  });
+  app.patch('/api/network/workers/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body || {}) as { name?: string; roles?: string[]; maxAgents?: number };
+    try { return networkService.updateWorker(id, body); }
+    catch (err) { const e = err as Error & { statusCode?: number }; return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_update_failed')); }
+  });
+  app.post('/api/network/workers/:id/rotate-token', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try { return networkService.rotateWorkerToken(id); }
+    catch (err) { const e = err as Error & { statusCode?: number }; return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_rotate_failed')); }
+  });
+  app.post('/api/network/workers/:id/revoke', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try { return networkService.revokeWorker(id); }
+    catch (err) { const e = err as Error & { statusCode?: number }; return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_revoke_failed')); }
+  });
+  app.delete('/api/network/workers/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try { return networkService.removeWorker(id); }
+    catch (err) { const e = err as Error & { statusCode?: number }; return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_remove_failed')); }
+  });
+  app.get('/api/network/enrollment', async () => ({ tokens: networkService.listEnrollmentTokens() }));
+  app.post('/api/network/enrollment', async (req) => {
+    const body = (req.body || {}) as { label?: string; ttlHours?: number };
+    const created = networkService.createEnrollmentToken(String(body.label || 'Worker enrollment'), Number(body.ttlHours || 24), 'owner');
+    return { ok: true, ...created };
+  });
+  app.delete('/api/network/enrollment/:id', async (req) => {
+    const { id } = req.params as { id: string };
+    return { ok: networkService.revokeEnrollmentToken(id) };
+  });
+  app.get('/api/network/tasks', async (req) => {
+    const q = (req.query || {}) as Record<string, string | undefined>;
+    return { tasks: networkService.listTasks({ status: q.status, workerId: q.workerId, projectId: q.projectId, role: q.role, limit: Number(q.limit || 200) }), stats: networkService.taskStats() };
+  });
+  app.post('/api/network/tasks', async (req, reply) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    try {
+      const result = networkService.createTask({
+        projectId: body.projectId ? String(body.projectId) : undefined,
+        role: String(body.role || 'maintenance'),
+        title: body.title ? String(body.title) : undefined,
+        prompt: body.prompt ? String(body.prompt) : undefined,
+        payload: body.payload && typeof body.payload === 'object' ? body.payload as Record<string, unknown> : {},
+        priority: Number(body.priority ?? 50),
+        resourceClass: body.resourceClass as 'light' | 'medium' | 'heavy' | undefined,
+        requiredRoles: Array.isArray(body.requiredRoles) ? body.requiredRoles.map(String) : undefined,
+        idempotencyKey: body.idempotencyKey ? String(body.idempotencyKey) : undefined,
+        dependsOn: Array.isArray(body.dependsOn) ? body.dependsOn.map(String) : undefined,
+        maxAttempts: Number(body.maxAttempts || 2),
+        source: body.source ? String(body.source) : 'owner',
+      });
+      return { ok: true, ...result };
+    } catch (err) { return reply.code(400).send(errorBody((err as Error).message, 'task_create_failed')); }
+  });
+  app.post('/api/network/tasks/:id/cancel', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try { return networkService.cancelTask(id); }
+    catch (err) { const e = err as Error & { statusCode?: number }; return reply.code(e.statusCode || 400).send(errorBody(e.message, 'task_cancel_failed')); }
+  });
+  app.post('/api/network/dispatch', async (req, reply) => {
+    const body = (req.body || {}) as { candidateId?: string };
+    const db = getDb();
+    const cand = body.candidateId ? db.prepare(`SELECT * FROM candidates WHERE id=?`).get(body.candidateId) as Record<string, unknown> | undefined : undefined;
+    if (!cand) return reply.code(404).send(errorBody('Candidate not found', 'candidate_not_found'));
+    const project = networkService.upsertProject({
+      id: `prj_${String(cand.id).replace(/^cand_/, '')}`, candidateId: String(cand.id),
+      title: String(cand.title || ''), appName: String(cand.title || '').slice(0, 24),
+      status: 'idea', stage: 'dispatched', sourceNodeId: 'network',
+      originalIdea: [cand.concept, cand.problem].filter(Boolean).join(' — '), improvedIdea: String(cand.solution || ''),
+      problem: String(cand.problem || ''), solution: String(cand.solution || ''), targetAudience: String(cand.target_users || ''),
+      score: Number(cand.total_score || 0), metadata: { candidateTitle: String(cand.title || '') },
+    }, { nodeId: 'central', eventMessage: 'ایده برای پردازش در شبکهٔ توزیع‌شده ارسال شد' });
+    db.prepare(`UPDATE candidates SET status='approved', updated_at=? WHERE id=?`).run(now(), String(cand.id));
+    const task = networkService.createTask({ projectId: project.id, role: 'idea_validation', title: `اعتبارسنجی ایده: ${project.title}`, priority: 65, idempotencyKey: `validation:${project.id}`, source: 'owner' });
+    return { ok: true, project, task };
+  });
+  app.post('/api/network/scheduler/tick', async () => ({ ok: true, ...networkService.scheduleBacklog() }));
+  app.post('/api/network/migrate', async () => ({ ok: true, ...networkService.migrateLegacyData() }));
+  app.get('/api/projects', async (req) => {
+    const q = (req.query || {}) as Record<string, string | undefined>;
+    const projects = networkService.listProjects({ status: q.status, search: q.search, limit: Number(q.limit || 200), offset: Number(q.offset || 0) });
+    return { projects, stats: networkService.projectStats() };
+  });
+  app.get('/api/projects/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const project = networkService.getProject(id);
+    if (!project) return reply.code(404).send(errorBody('Project not found', 'project_not_found'));
+    return { project };
+  });
+  app.post('/api/projects', async (req) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const project = networkService.upsertProject(body, { nodeId: 'central', eventMessage: 'پروژه به‌صورت دستی ثبت شد' });
+    return { ok: true, project };
+  });
+  app.patch('/api/projects/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const existing = networkService.getProject(id);
+    if (!existing) return reply.code(404).send(errorBody('Project not found', 'project_not_found'));
+    const body = (req.body || {}) as Record<string, unknown>;
+    const project = networkService.upsertProject({ ...body, id }, { nodeId: 'owner' });
+    return { ok: true, project };
+  });
+  app.get('/api/analytics', async () => networkService.analytics());
+  app.get('/api/activity', async (req) => {
+    const q = (req.query || {}) as { limit?: string };
+    return { items: networkService.listActivity(Number(q.limit || 100)) };
+  });
+  app.post('/api/pricing/estimate', async (req) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    return { pricing: decidePricing({ appName: String(body.appName || ''), category: String(body.category || 'utility'), score: Number(body.score || 60), features: Array.isArray(body.features) ? body.features.map(String) : [], hasIap: Boolean(body.hasIap) }) };
   });
 
   // ---------- credential requests / questionnaire ----------

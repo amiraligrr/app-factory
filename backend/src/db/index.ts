@@ -209,6 +209,185 @@ const MIGRATIONS = [
     value TEXT NOT NULL DEFAULT ''
   );
   `,
+  `
+  CREATE TABLE IF NOT EXISTS workers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    hostname TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    os_name TEXT NOT NULL DEFAULT '',
+    os_version TEXT NOT NULL DEFAULT '',
+    arch TEXT NOT NULL DEFAULT '',
+    agent_version TEXT NOT NULL DEFAULT '',
+    token_hash TEXT NOT NULL,
+    token_prefix TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'offline',
+    roles_json TEXT NOT NULL DEFAULT '[]',
+    hardware_json TEXT NOT NULL DEFAULT '{}',
+    telemetry_json TEXT NOT NULL DEFAULT '{}',
+    capacity_json TEXT NOT NULL DEFAULT '{}',
+    max_opencode INTEGER NOT NULL DEFAULT 0,
+    tested_max_opencode INTEGER NOT NULL DEFAULT 0,
+    active_opencode INTEGER NOT NULL DEFAULT 0,
+    current_role TEXT NOT NULL DEFAULT '',
+    current_tasks_json TEXT NOT NULL DEFAULT '[]',
+    error TEXT NOT NULL DEFAULT '',
+    remote_addr TEXT NOT NULL DEFAULT '',
+    registered_at INTEGER NOT NULL,
+    last_heartbeat INTEGER,
+    token_rotated_at INTEGER,
+    revoked_at INTEGER,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_workers_status ON workers(status, last_heartbeat);
+
+  CREATE TABLE IF NOT EXISTS worker_heartbeats (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    worker_id TEXT NOT NULL,
+    ts INTEGER NOT NULL,
+    cpu_percent REAL NOT NULL DEFAULT 0,
+    total_mb INTEGER NOT NULL DEFAULT 0,
+    available_mb INTEGER NOT NULL DEFAULT 0,
+    opencode_rss_mb INTEGER NOT NULL DEFAULT 0,
+    active_opencode INTEGER NOT NULL DEFAULT 0,
+    disk_free_gb REAL,
+    load_json TEXT NOT NULL DEFAULT '{}'
+  );
+  CREATE INDEX IF NOT EXISTS idx_worker_heartbeats ON worker_heartbeats(worker_id, ts DESC);
+
+  CREATE TABLE IF NOT EXISTS worker_enrollment_tokens (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER,
+    used_by TEXT NOT NULL DEFAULT '',
+    revoked_at INTEGER
+  );
+
+  CREATE TABLE IF NOT EXISTS worker_probes (
+    id TEXT PRIMARY KEY,
+    worker_id TEXT NOT NULL DEFAULT '',
+    ts INTEGER NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'opencode',
+    concurrency INTEGER NOT NULL DEFAULT 0,
+    ram_per_session_mb REAL NOT NULL DEFAULT 0,
+    cpu_percent REAL NOT NULL DEFAULT 0,
+    success INTEGER NOT NULL DEFAULT 1,
+    notes TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_worker_probes ON worker_probes(worker_id, ts DESC);
+
+  CREATE TABLE IF NOT EXISTS network_tasks (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    prompt TEXT NOT NULL DEFAULT '',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    required_roles_json TEXT NOT NULL DEFAULT '[]',
+    resource_class TEXT NOT NULL DEFAULT 'light',
+    priority INTEGER NOT NULL DEFAULT 50,
+    status TEXT NOT NULL DEFAULT 'queued',
+    worker_id TEXT NOT NULL DEFAULT '',
+    lease_until INTEGER,
+    claimed_at INTEGER,
+    started_at INTEGER,
+    finished_at INTEGER,
+    progress INTEGER NOT NULL DEFAULT 0,
+    result_json TEXT NOT NULL DEFAULT '{}',
+    error TEXT NOT NULL DEFAULT '',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 2,
+    run_after INTEGER NOT NULL DEFAULT 0,
+    depends_on_json TEXT NOT NULL DEFAULT '[]',
+    idempotency_key TEXT,
+    source TEXT NOT NULL DEFAULT 'central',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_network_tasks_idem ON network_tasks(idempotency_key) WHERE idempotency_key IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS idx_network_tasks_claim ON network_tasks(status, priority DESC, created_at);
+  CREATE INDEX IF NOT EXISTS idx_network_tasks_worker ON network_tasks(worker_id, status);
+  CREATE INDEX IF NOT EXISTS idx_network_tasks_project ON network_tasks(project_id);
+
+  CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    candidate_id TEXT NOT NULL DEFAULT '',
+    build_id TEXT NOT NULL DEFAULT '',
+    package_name TEXT NOT NULL DEFAULT '',
+    app_name TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'idea',
+    stage TEXT NOT NULL DEFAULT '',
+    source_node_id TEXT NOT NULL DEFAULT 'central',
+    original_idea TEXT NOT NULL DEFAULT '',
+    improved_idea TEXT NOT NULL DEFAULT '',
+    problem TEXT NOT NULL DEFAULT '',
+    solution TEXT NOT NULL DEFAULT '',
+    target_audience TEXT NOT NULL DEFAULT '',
+    features_json TEXT NOT NULL DEFAULT '[]',
+    design_json TEXT NOT NULL DEFAULT '{}',
+    plan_json TEXT NOT NULL DEFAULT '{}',
+    monetization_json TEXT NOT NULL DEFAULT '{}',
+    pricing_json TEXT NOT NULL DEFAULT '{}',
+    arion_json TEXT NOT NULL DEFAULT '{}',
+    myket_json TEXT NOT NULL DEFAULT '{}',
+    qa_json TEXT NOT NULL DEFAULT '{}',
+    store_json TEXT NOT NULL DEFAULT '{}',
+    screenshots_json TEXT NOT NULL DEFAULT '[]',
+    workers_json TEXT NOT NULL DEFAULT '[]',
+    workspace_ref TEXT NOT NULL DEFAULT '',
+    artifact_refs_json TEXT NOT NULL DEFAULT '[]',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    score INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    synced_at INTEGER
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_candidate ON projects(candidate_id) WHERE candidate_id <> '';
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_build ON projects(build_id) WHERE build_id <> '';
+  CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status, updated_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_projects_package ON projects(package_name);
+
+  CREATE TABLE IF NOT EXISTS project_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL,
+    ts INTEGER NOT NULL,
+    type TEXT NOT NULL DEFAULT 'info',
+    stage TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL DEFAULT '',
+    data_json TEXT NOT NULL DEFAULT '{}',
+    node_id TEXT NOT NULL DEFAULT 'central'
+  );
+  CREATE INDEX IF NOT EXISTS idx_project_events ON project_events(project_id, id);
+
+  CREATE TABLE IF NOT EXISTS qa_reports (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL DEFAULT '',
+    build_id TEXT NOT NULL DEFAULT '',
+    worker_id TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    summary TEXT NOT NULL DEFAULT '',
+    checks_json TEXT NOT NULL DEFAULT '[]',
+    screenshots_json TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_qa_project ON qa_reports(project_id, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS sync_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    worker_id TEXT NOT NULL DEFAULT '',
+    direction TEXT NOT NULL DEFAULT 'in',
+    entity TEXT NOT NULL DEFAULT '',
+    count INTEGER NOT NULL DEFAULT 0,
+    ts INTEGER NOT NULL,
+    detail TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_sync_log_ts ON sync_log(ts DESC);
+  `,
 ];
 
 export class Db {
@@ -223,7 +402,33 @@ export class Db {
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec('PRAGMA temp_store = MEMORY;');
+    // Safely back up existing production data before applying the distributed-network schema for the first time.
+    try {
+      const existingTables = (this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('research_sessions','builds')").all() as Array<{ name: string }>).length > 0;
+      const hasWorkers = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workers' LIMIT 1").get());
+      if (existingTables && !hasWorkers) {
+        fs.mkdirSync(paths.backupsDir, { recursive: true, mode: 0o700 });
+        const backup = path.join(paths.backupsDir, `appfactory-pre-network-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);
+        this.db.exec(`VACUUM INTO '${backup.replace(/'/g, "''")}'`);
+        logger.info('database backed up before network migration', { backup });
+      }
+    } catch (err) {
+      logger.warn('pre-migration backup failed; continuing carefully', { error: (err as Error).message });
+    }
     for (const migration of MIGRATIONS) this.db.exec(migration);
+    // Add provenance columns to legacy tables when missing.
+    try {
+      const nCols = this.db.prepare(`PRAGMA table_info(network_tasks)`).all() as Array<{ name: string }>;
+      if (nCols.length && !nCols.some(col => col.name === 'run_after')) this.db.exec(`ALTER TABLE network_tasks ADD COLUMN run_after INTEGER NOT NULL DEFAULT 0`);
+    } catch { /* best effort */ }
+    for (const table of ['research_sessions', 'candidates', 'builds']) {
+      try {
+        const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+        if (!cols.some(col => col.name === 'source_node_id')) {
+          this.db.exec(`ALTER TABLE ${table} ADD COLUMN source_node_id TEXT NOT NULL DEFAULT 'central'`);
+        }
+      } catch { /* best effort */ }
+    }
     logger.debug('database ready', { file });
   }
 

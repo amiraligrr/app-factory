@@ -551,6 +551,8 @@ REQUIRED SHARED DESIGN SYSTEM — Lucky Glass with THIS app's Brand DNA:
 REQUIRED ARION ECOSYSTEM INTEGRATION (already initialized in AppFactoryApp via BuildConfig):
 - DO NOT remove or weaken: AppFactoryApp.kt (ARION.initialize once with BuildConfig.ARION_API_KEY/ARION_APP_ID/ARION_BASE_URL; autoTrackSessions=true; autoTrackAppOpen=true), MainActivity.kt (AppIntro + theme persistence + ARIONIdentity.handleRedirect in onCreate/onNewIntent), the OAuth redirect intent-filter in AndroidManifest, ArionAccountCard/ArionBrand/ArionSupportCard/ArionMaintenanceNotice/ArionAdSlot/ArionCloudSync helpers under ui/components, Lucky Glass theme files, arion-sdk.aar dependency, and package/applicationId.
 - Keep AppIntro (loading intro with app icon/name, tagline, ARION logo/name, "Powered by ARION" and the exact expansion "ARION (Amiraligrr Resource & Intelligence Operations Network)") visible for ~2s on launch; MainActivity already owns it.
+- In Settings/About include a subtle, well-integrated Persian attribution line: «ساخته‌شده توسط خط تولید خودکار اپلیکیشن Amiraligrr». Do not force an identical intrusive footer on every screen.
+- GIVE THIS APP ITS OWN CATEGORY-APPROPRIATE VISUAL IDENTITY: category, audience and purpose must drive color palette, content density, typography hierarchy and interaction patterns. Liquid Glass is a quality reference, NOT a theme to copy into every app. A finance app must feel trustworthy/financial, travel apps travel-oriented, productivity fast/clear, games playful, editors professional. Avoid one universal template look.
 - In Settings/About (or a clearly reachable profile section) render ArionAccountCard(dark = dark), ArionOurAppsCard(dark = dark) ("Our other apps" catalog from ARION) and ArionSupportCard(dark = dark). ArionAccountCard provides "ورود با ARION", signed-in profile/avatar/logout, portal & admin links and the official ARIONBrandingView with exact "Powered by ARION" and the exact expansion "ARION (Amiraligrr Resource & Intelligence Operations Network)". Do not build your own ARION phone/password form. The app must work offline and without signing in.
 - Call ARION.screen("...") on screen changes and ARION.track("...", mapOf(...)) for meaningful user actions (e.g. item_created, item_completed, theme_changed). The SDK automatically records daily app_open, app_close, session_start and session_end — never disable them and never duplicate app_open manually.
 - After key actions call ARION.record("app_action", mapOf("action" to "...", "target" to "...", "metadata" to mapOf(...))) inside runCatching; never let ARION failures crash or block UI. Record at least the main create/save/delete/complete actions with stable action names. Never put owner/admin credentials in the app.
@@ -584,6 +586,7 @@ IMPLEMENTATION RULES:
 async function askPlan(opencode: OpencodeClient, config: ReturnType<ConfigStore['get']>, build: BuildRecord, report: unknown): Promise<BuildPlan> {
   const candidate = getCandidate(build.candidateId);
   if (!candidate) throw new Error('کاندید پیدا نشد');
+  const existingNames = Array.from(new Set(listBuilds(120).map(item => String((item.plan as Record<string, unknown> | null)?.appName || '')).filter(Boolean))).slice(-40);
   const prompt = `You are AppFactory's Product Planner. Turn this APPROVED opportunity into a precise Android MVP specification, a distinctive design direction, and an owner-visible build prompt.
 
 <candidate>
@@ -594,6 +597,10 @@ ${JSON.stringify({ title: candidate.title, concept: candidate.concept, problem: 
 ${report ? JSON.stringify(report, null, 2).slice(0, 18_000) : 'No stored report; rely on candidate fields.'}
 </research_report>
 
+<existing_app_names>
+${JSON.stringify(existingNames)}
+</existing_app_names>
+
 Rules:
 - All human-readable values and the buildPrompt MUST be in fluent Persian (Farsi). JSON keys stay English.
 - Build a genuinely useful v1: a recurring real job, a clear first-session win, and data the user will want to keep. Reject decorative or one-off toy ideas. The app must still be useful offline, with no account.
@@ -603,8 +610,10 @@ ${themeCatalogPrompt()}
 - category must be one of: game, utility, productivity, lifestyle, education, finance, health, social, entertainment, other.
 - The first screen must have a real primary action and real product sections, not only a welcome message. Include ARION monitoring: the coding agent tracks screen views/actions and records key actions as app_action records.
 - REAL FEATURES ONLY: never plan fake or decorative implementations. If the app concept involves a map, routes, places or location, explicitly require OsmMapView (osmdroid + OpenStreetMap tiles, markers, zoom, tile cache) in the buildPrompt and forbid a drawn canvas map. Same for charts/data: real calculations over real stored data. Define exact fields, validation, edit/delete/undo, search/filter, empty states and persistence in buildPrompt.
-- Avoid duplicates of existing ideas and generic clones. Every screen must earn its place; keep scope tight enough to compile cleanly, but rich enough to feel finished.
-- storeDescription must be a concise, emoji-rich Persian store listing (120–180 words, max ~1400 characters) suitable for Myket/Cafe Bazaar: a short hook, who it is for, key benefits with emojis, privacy/offline promise, and a clear call to action. Do NOT write long walls of text (Myket rejects/flags overly long copy). No false claims, no fake install counts, no medical/legal guarantees. Use \n for line breaks inside JSON strings; never put a literal newline inside a string.
+- Avoid duplicates of existing ideas, names and generic clones. Existing app names (do not reuse): ${JSON.stringify(existingNames)}. Every screen must earn its place; keep scope tight enough to compile cleanly, but rich enough to feel finished.
+- CATEGORY-SPECIFIC PRODUCT IDENTITY: the design direction, palette, typography hierarchy and content must fit this product's category, audience and purpose. Do not reuse one universal template look across apps; Liquid Glass is only a quality reference. A finance app should feel financial, a travel app travel-oriented, a productivity app fast/clear, a game playful, a media editor professional.
+- The buildPrompt must require subtle attribution in Settings/About: «ساخته‌شده توسط خط تولید خودکار اپلیکیشن Amiraligrr» and must not remove ARION/Tapsell wiring or ad slots.
+- storeDescription must be a concise, clean Persian store listing (120–180 words, max ~1400 characters) suitable for Myket/Cafe Bazaar: a short hook, who it is for, key benefits, privacy/offline promise, and a clear call to action. Avoid excessive emojis (at most 0–3 subtle ones; preferably none). Do NOT write long walls of text (Myket rejects/flags overly long copy). No false claims, no fake install counts, no medical/legal guarantees. Use \n for line breaks inside JSON strings; never put a literal newline inside a string.
 - The buildPrompt must be a complete Persian brief for the coding agent: product goal, users, exact screen-by-screen flows, data model, empty/error states, persistence, theme requirements, RTL/font rules, acceptance criteria, and explicit non-goals. It must not contain secrets.
 - appName must be a SHORT, memorable product name: 2–3 words and at most 24 Persian characters, no colon, dash, subtitle or tagline (e.g. «خرج سفر», «همراه دارو»). Put the descriptive subtitle only in tagline and storeDescription. This same short name is shown in the launcher and registered in ARION.
 - packageName MUST start with amiraligrr.appfactory. (valid lowercase package), e.g. amiraligrr.appfactory.travelexpense.
@@ -893,6 +902,7 @@ export function integrationGaps(workspace: string, packageName: string): string[
   if (!productSources.includes('ARION.track(') && !productSources.includes('ARION.screen(')) gaps.push('ثبت رویداد با ARION.track/ARION.screen در کد محصول برای مانیتورینگ');
   if (!/ARION\.record\(\s*"app_action"/.test(productSources)) gaps.push('ثبت رکورد app_action با ARION.record در کد محصول برای اقدام‌های کلیدی');
   if (!manifest.includes('android.permission.INTERNET')) gaps.push('مجوز INTERNET در AndroidManifest.xml');
+  if (!all.includes('ساخته‌شده توسط خط تولید خودکار اپلیکیشن Amiraligrr')) gaps.push('اعتبار خط تولید در تنظیمات/درباره: «ساخته‌شده توسط خط تولید خودکار اپلیکیشن Amiraligrr»');
   if (!/libs\.arion-sdk\.aar|arion-sdk/.test(gradle)) gaps.push('وابستگی arion-sdk.aar در app/build.gradle.kts');
   return gaps;
 }

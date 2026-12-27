@@ -1,0 +1,18 @@
+[Unit]
+Description=AppFactory AI Worker Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@APP_HOME@
+ExecStart=@NODE@ @APP_HOME@/scripts/worker-agent.mjs
+Restart=always
+RestartSec=8
+Environment=NODE_ENV=production
+# Optional overrides:
+# Environment=APPFACTORY_ANDROID_SDK=%h/Android/Sdk
+# Environment=APPFACTORY_WORKER_MODEL=opencode-go/deepseek-v4.1-flash#low
+
+[Install]
+WantedBy=default.target

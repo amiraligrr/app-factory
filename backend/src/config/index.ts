@@ -144,6 +144,14 @@ export const configSchema = z.object({
     theme: z.literal('midnight').default('midnight'),
     reduceMotion: z.boolean().default(false),
   }).prefault({}),
+  distributed: z.object({
+    enabled: z.boolean().default(true),
+    autoSchedule: z.boolean().default(true),
+    leaseMs: z.number().int().min(60_000).max(86_400_000).default(30 * 60_000),
+    heartbeatTimeoutMs: z.number().int().min(15_000).max(600_000).default(75_000),
+    safetyMarginPercent: z.number().int().min(0).max(45).default(15),
+    enrollmentTokenTtlHours: z.number().int().min(1).max(720).default(24),
+  }).prefault({}),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

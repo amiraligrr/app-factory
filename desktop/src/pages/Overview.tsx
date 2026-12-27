@@ -1,35 +1,110 @@
 import { useMemo, useState } from 'react';
 import {
-  Activity, ArrowRight, BrainCircuit, ChevronRight, Clock3, Cpu, Globe2, MemoryStick,
-  Radio, Send, ShieldCheck, Sparkles, Trophy, Zap,
+  Activity, ArrowLeft, BellRing, BrainCircuit, CheckCircle2, CircleDollarSign, Clock3,
+  Cpu, FolderKanban, Gauge, HardDrive, Lightbulb, MemoryStick, Network, Play, Rocket,
+  Server, Sparkles, Square, Store, Users, Wallet, Zap,
 } from 'lucide-react';
-import type { Candidate, Overview, PageKey } from '../lib/types';
+import type { AnalyticsPayload, Candidate, Overview, PageKey, WorkerRecord } from '../lib/types';
 import { api } from '../lib/api';
-import { formatDate, formatMb, phaseFa, relativeTime } from '../lib/format';
+import { usePolling } from '../lib/hooks';
+import { formatDate, formatMb, relativeTime } from '../lib/format';
 import { useToast } from '../lib/toast';
-import { ResearchControls } from '../components/ResearchControls';
-import { OpportunityCard } from '../components/OpportunityCard';
-import { Badge, EmptyState, GlassCard, MetricBar, SectionHeader, StatusDot, Spinner } from '../components/ui';
 
-export default function OverviewPage({ data, loading, error, onNavigate, onOpenCandidate, refresh }: {
+export function toman(value: number): string {
+  const n = Math.round(Number(value) || 0);
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1000) return `${Math.round(n / 1000)}K`;
+  return String(n);
+}
+
+const STATUS_FA: Record<string, string> = {
+  idea: 'ایده', discovered: 'کشف‌شده', validated: 'اعتبارسنجی‌شده', planned: 'برنامه‌ریزی‌شده',
+  building: 'در حال ساخت', qa_passed: 'آمادهٔ انتشار', ready_for_publish: 'آمادهٔ انتشار',
+  ready_for_store: 'آمادهٔ فروشگاه', under_review: 'در صف بررسی', submitted: 'ارسال‌شده',
+  published: 'منتشرشده', approved: 'تأییدشده', rejected: 'ردشده', needs_repair: 'نیاز به تعمیر',
+  needs_attention: 'نیاز به توجه', publishing: 'در حال انتشار', failed: 'ناموفق', cancelled: 'لغو‌شده',
+  online: 'آنلاین', busy: 'مشغول', offline: 'آفلاین', revoked: 'لغو دسترسی',
+};
+export function statusFa(status: string): string { return STATUS_FA[status] || status; }
+export function statusTone(status: string): string {
+  if (['published', 'approved', 'qa_passed', 'ready_for_publish', 'ready_for_store', 'online', 'completed', 'done', 'passed'].includes(status)) return 'ok';
+  if (['under_review', 'submitted', 'building', 'busy', 'running', 'claimed', 'planned', 'validated', 'publishing', 'queued'].includes(status)) return 'warn';
+  if (['needs_repair', 'needs_attention', 'failed', 'rejected', 'offline', 'revoked'].includes(status)) return 'bad';
+  return 'info';
+}
+
+function Sparkline({ values, color = '#a78bfa' }: { values: number[]; color?: string }) {
+  const safe = values.length ? values : [0, 0, 0, 0, 0, 0];
+  const max = Math.max(1, ...safe);
+  const w = 120, h = 26;
+  const pts = safe.map((v, i) => `${(i / Math.max(1, safe.length - 1)) * w},${h - (v / max) * (h - 4) - 2}`).join(' ');
+  const fill = `${pts} ${w},${h} 0,${h}`;
+  const id = useMemo(() => `sp-${Math.random().toString(36).slice(2, 8)}`, []);
+  return (
+    <svg className="neo-stat-spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.35" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon points={fill} fill={`url(#${id})`} />
+      <polyline points={pts} fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function WorkerCard({ worker, onClick }: { worker: WorkerRecord; onClick: () => void }) {
+  const tel = worker.telemetry as Record<string, unknown>;
+  const hw = worker.hardware as Record<string, unknown>;
+  const cap = worker.capacity as Record<string, unknown>;
+  const ram = Number(tel.availableMemMb || 0);
+  const total = Number(hw.totalMemMb || tel.totalMemMb || 1);
+  const ramUsedPct = Math.max(0, Math.min(100, Math.round(((total - ram) / total) * 100)));
+  const cpu = Math.round(Number(tel.cpuPercent || 0));
+  const ringValue = worker.online ? Math.max(4, Math.round(((ramUsedPct + cpu) / 2))) : 0;
+  const tone = !worker.online ? 'var(--red)' : ringValue > 82 ? 'var(--red)' : ringValue > 62 ? 'var(--amber)' : 'var(--green)';
+  return (
+    <button className={`neo-worker-card ${worker.online ? '' : 'offline'}`} onClick={onClick} title={worker.name}>
+      <div className="neo-worker-head">
+        <div className="neo-worker-name"><Server size={13} /><span>{worker.name}</span></div>
+        <span className="neo-worker-status"><i className={`neo-dot ${worker.status}`} />{worker.online ? 'آنلاین' : 'آفلاین'}</span>
+      </div>
+      <div className="neo-ring" style={{ ['--ring-value' as string]: ringValue, ['--ring-color' as string]: tone }}>
+        <div className="neo-ring-inner"><strong>{worker.online ? `${ringValue}%` : '—'}</strong><small>بار کاری</small></div>
+      </div>
+      <div className="neo-worker-metrics">
+        <span>RAM: <b>{ramUsedPct}%</b></span>
+        <span>CPU: <b>{cpu}%</b></span>
+        <span>OpenCode: <b>{worker.activeOpencode || 0}/{Number(cap.maxOpenCode || 0)}</b></span>
+        <span>تسک: <b>{worker.currentTasks.length}</b></span>
+      </div>
+      <div className="neo-worker-role">
+        <Zap size={11} />
+        <span>{worker.currentTasks.length ? worker.currentTasks.map(t => t.title).join(' · ').slice(0, 42) : (worker.online ? 'آماده برای دریافت کار' : 'در انتظار اتصال مجدد')}</span>
+      </div>
+    </button>
+  );
+}
+
+export default function OverviewPage({ data, loading, error, onNavigate, onOpenCandidate, onOpenProject, refresh }: {
   data: Overview | null;
   loading: boolean;
   error: string | null;
   onNavigate: (page: PageKey) => void;
   onOpenCandidate: (candidate: Candidate) => void;
+  onOpenProject?: (projectId: string) => void;
   refresh: () => void;
 }) {
   const toast = useToast();
-  const [starting, setStarting] = useState(false);
+  const dist = data?.distributed;
   const [ramOpen, setRamOpen] = useState(false);
-  const [ramBusy, setRamBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [ramForm, setRamForm] = useState({ warning: 1400, critical: 800, builds: 3, browserMin: 10, autoScale: true });
-  const greeting = useMemo(() => {
-    const h = new Date().getHours();
-    return h < 12 ? 'صبح بخیر' : h < 18 ? 'ظهر بخیر' : 'عصر بخیر';
-  }, []);
+  const { data: analytics } = usePolling<AnalyticsPayload>(() => api.get('/analytics'), 20_000);
+  const { data: workersData } = usePolling<{ workers: WorkerRecord[] }>(() => api.get('/network/workers'), 8000);
 
-  const openRamModal = () => {
+  const openRam = () => {
     if (data) {
       setRamForm({
         warning: data.resource.thresholds.warningAvailableMb,
@@ -41,24 +116,17 @@ export default function OverviewPage({ data, loading, error, onNavigate, onOpenC
     }
     setRamOpen(true);
   };
-  const applyPreset = (mode: 'low' | 'balanced' | 'high') => {
-    const base = { autoScale: false };
-    if (mode === 'low') setRamForm({ ...base, warning: 1900, critical: 1200, builds: 1, browserMin: 2 });
-    else if (mode === 'balanced') setRamForm({ ...base, warning: 1400, critical: 800, builds: 2, browserMin: 5 });
-    else setRamForm({ ...base, warning: 1100, critical: 650, builds: 3, browserMin: 10 });
-  };
-  const applyAutoTune = async () => {
-    setRamBusy('auto');
+  const post = async (key: string, path: string, body?: unknown, message?: string) => {
+    setBusy(key);
     try {
-      const res = await api.post<{ profile?: { recommendedAgents?: number }; applied?: { effectiveAgents?: number } }>('/system/autotune');
-      const agents = res.applied?.effectiveAgents || res.profile?.recommendedAgents || 2;
-      toast.push(`بهینه‌سازی خودکار انجام شد: ${agents} ایجنت ساخت هم‌زمان بر اساس سخت‌افزار این سیستم.`, 'success');
+      await api.post(path, body || {});
+      if (message) toast.push(message, 'success');
       refresh();
     } catch (err) { toast.push((err as Error).message, 'error'); }
-    finally { setRamBusy(null); }
+    finally { setBusy(null); }
   };
-  const saveRamSettings = async () => {
-    setRamBusy('save');
+  const saveRam = async () => {
+    setBusy('save');
     try {
       await api.put('/config', {
         resources: {
@@ -69,343 +137,281 @@ export default function OverviewPage({ data, loading, error, onNavigate, onOpenC
         },
         autopilot: { maxConcurrentBuilds: ramForm.builds, autoScale: ramForm.autoScale },
       });
-      toast.push('تنظیمات مصرف رم ذخیره شد.', 'success');
+      toast.push('تنظیمات منابع ذخیره شد.', 'success');
       refresh();
     } catch (err) { toast.push((err as Error).message, 'error'); }
-    finally { setRamBusy(null); }
+    finally { setBusy(null); }
   };
-  const stopEverything = async () => {
-    setRamBusy('stop');
+  const autoTune = async () => {
+    setBusy('auto');
     try {
-      const res = await api.post<{ cancelledBuilds?: number }>('/control/stop-all');
-      toast.push(`همهٔ کارها متوقف شد${res.cancelledBuilds ? ` (${res.cancelledBuilds} ساخت لغو شد)` : ''}.`, 'success');
+      const res = await api.post<{ applied?: { effectiveAgents?: number } }>('/system/autotune');
+      toast.push(`بهینه‌سازی خودکار انجام شد: ${res.applied?.effectiveAgents || 0} ایجنت ساخت هم‌زمان.`, 'success');
       refresh();
     } catch (err) { toast.push((err as Error).message, 'error'); }
-    finally { setRamBusy(null); }
-  };
-  const startEverything = async () => {
-    setRamBusy('start');
-    try {
-      await api.post('/control/start');
-      toast.push('AppFactory دوباره شروع کرد؛ چرخهٔ پژوهش و ساخت از سر گرفته می‌شود.', 'success');
-      refresh();
-    } catch (err) { toast.push((err as Error).message, 'error'); }
-    finally { setRamBusy(null); }
-  };
-  const freeMemoryNow = async () => {
-    setRamBusy('free');
-    try {
-      const res = await api.post<{ memory?: { stoppedEmulator?: boolean; killedAvds?: number; stoppedGradle?: number } }>('/control/free-memory');
-      const m = res.memory;
-      const parts: string[] = [];
-      if (m?.stoppedEmulator) parts.push('امولاتور Genymotion بسته شد');
-      if (m?.killedAvds) parts.push(`${m.killedAvds} امولاتور غیرمجاز AVD بسته شد`);
-      if (m?.stoppedGradle) parts.push('دیمن‌های Gradle/Kotlin آزاد شدند');
-      toast.push(parts.length ? `رم آزاد شد: ${parts.join('، ')}.` : 'پاکسازی رم انجام شد.', 'success');
-      refresh();
-    } catch (err) { toast.push((err as Error).message, 'error'); }
-    finally { setRamBusy(null); }
-  };
-  const ensureOpencode = async () => {
-    setRamBusy('oc');
-    try {
-      const res = await api.post<{ opencode?: { ok?: boolean; already?: boolean; started?: boolean; error?: string } }>('/control/ensure-opencode');
-      toast.push(res.opencode?.ok ? (res.opencode.already ? 'OpenCode سالم است.' : 'OpenCode دوباره راه‌اندازی شد.') : `OpenCode بالا نیامد: ${res.opencode?.error || 'خطا'}`, res.opencode?.ok ? 'success' : 'error');
-      refresh();
-    } catch (err) { toast.push((err as Error).message, 'error'); }
-    finally { setRamBusy(null); }
+    finally { setBusy(null); }
   };
 
   if (!data) {
-    return <div className="page-loading">{error ? <div className="inline-error">{error}</div> : <Spinner label="Connecting to the core" />}</div>;
+    return <div className="page-loading">{error ? <div className="inline-error">{error}</div> : <span className="spinner-wrap"><Sparkles size={16} className="spin" /> اتصال به هسته…</span>}</div>;
   }
 
-  const { resource, research, network, telegram, model, opencode } = data;
-  const ownerName = data.setup.ownerName?.trim() || 'مالک';
-  const active = research && ['running', 'queued', 'paused'].includes(research.status);
-  const counters = research?.counters || {};
+  const owner = data.setup.ownerName?.trim() || 'Amiraligrr';
+  const res = data.resource;
+  const system = data.system || dist?.system;
+  const projects = dist?.projects;
+  const workers = dist?.workers;
+  const tasks = dist?.tasks;
+  const stats = [
+    { label: 'اپ در حال تولید', value: projects?.developing ?? 0, foot: `${tasks?.running || 0} تسک در حال اجرا · ${data.autopilot?.currentBuilds.length || 0} ساخت محلی`, icon: Rocket, tone: '#a78bfa', spark: analytics?.timeline.map(t => t.created) || [] },
+    { label: 'اپ منتشرشده', value: projects?.published ?? 0, foot: `${projects?.underReview || 0} در صف بررسی مایکت`, icon: CheckCircle2, tone: '#2ee6a6', spark: analytics?.timeline.map(t => t.completed) || [] },
+    { label: 'میانگین قیمت پیشنهادی', value: `${toman(projects?.avgPriceToman || 0)} ${projects?.avgPriceToman ? 'تومان' : ''}`.trim(), foot: `${projects?.priced || 0} پروژه قیمت‌گذاری‌شده`, icon: CircleDollarSign, tone: '#fbbf5a', spark: analytics?.pricing.map(p => p.count) || [] },
+    { label: 'کل ایده‌ها', value: projects?.totalIdeas ?? data.stats.candidates, foot: `${projects?.activeResearch || 0} پژوهش فعال · ${workers?.online || 0} ورکر آنلاین`, icon: Lightbulb, tone: '#38e1ff', spark: analytics?.categories.map(c => c.count) || [] },
+  ];
 
-  const startResearch = async () => {
-    if (active) { onNavigate('hunter'); return; }
-    setStarting(true);
-    try {
-      await api.post('/research/start', { request: 'Autonomous discovery of a validated mobile app opportunity' });
-      toast.push('چرخهٔ پژوهش در صف قرار گرفت. شکارچی ایده شروع میکند.', 'success');
-      refresh();
-      onNavigate('hunter');
-    } catch (err) {
-      toast.push((err as Error).message, 'error');
-    } finally { setStarting(false); }
-  };
+  const cpuPct = Math.round(res.cpuPercent || 0);
+  const ramPct = res.totalMb ? Math.round((res.usedMb / res.totalMb) * 100) : 0;
+  const overallPct = Math.round((cpuPct + ramPct) / 2);
+  const overallTone = overallPct > 80 ? 'var(--amber)' : 'var(--purple)';
+  const primaryUse = data.autopilot?.enabled && !data.core.paused;
+
+  const recentActivity = dist?.recentActivity || [];
+  const recentProjects = dist?.recentProjects || [];
 
   return (
-    <div className="page overview-page">
-      <section className="hero glass-card">
-        <div className="hero-glow hero-glow-a" />
-        <div className="hero-glow hero-glow-b" />
-        <div className="hero-copy">
-          <div className="eyebrow"><span className="eyebrow-line" /> هوش خودمختار اپلیکیشن</div>
-          <h2>{greeting}، {ownerName}.</h2>
-          <p className="hero-lead">
-            هستهٔ پژوهش تو {active ? 'در حال پردازش یک چرخهٔ زندهٔ شواهد است' : 'آماده و در انتظار است'}. یک مرورگر، یک تسک سنگین،
-            صفر عدد ساختگی — هر فرصت به منبعی قابل بازکردن وصل است.
+    <div className="neo-page">
+      <section className="neo-hero">
+        <div className="neo-hero-copy">
+          <div className="neo-hero-kicker">APPFACTORY AUTONOMOUS NETWORK</div>
+          <h1 className="neo-hero-title">سلام <span>{owner}</span>!</h1>
+          <p className="neo-hero-sub">
+            {primaryUse
+              ? `${data.autopilot?.label || 'کارخانهٔ اپلیکیشن شما در حال فعالیت است.'} — شبکهٔ توزیع‌شده با ${workers?.online || 0} ورکر آنلاین آمادهٔ استفاده از حداکثر توان سیستم است.`
+              : data.core.paused ? 'توقف کامل فعال است؛ همهٔ بازوها و ورکرها در حالت آماده‌باش هستند.' : 'خلبان خودکار خاموش است؛ برای شروع تولید خودکار آن را فعال کن.'}
           </p>
-          <div className="hero-actions">
-            <button className={`btn btn-primary ${starting ? 'is-loading' : ''}`} onClick={() => void startResearch()} disabled={starting}>
-              <Sparkles size={16} /> {active ? 'باز کردن پژوهش زنده' : starting ? 'در صف…' : 'شروع پژوهش'}
-            </button>
-            <button className="btn btn-ghost" onClick={() => onNavigate('opportunities')}>
-              <Trophy size={16} /> فرصت‌ها <span className="btn-count">{data.stats.candidates}</span>
-            </button>
-            <button className="btn btn-ghost" onClick={openRamModal}><MemoryStick size={16} /> کنترل رم و توقف</button>
-          </div>
-          <div className="hero-footnote">
-            <ShieldCheck size={14} /> خروجی اجباری از پروکسی با تأیید fail-closed
-            <span className="dot-sep">·</span> مدل {model.provider}/{model.model}
+          <div className="neo-hero-actions">
+            <span className="neo-live-pill"><span className={`neo-dot ${primaryUse ? 'online' : 'offline'}`} />{primaryUse ? 'همهٔ سیستم‌ها در حال کار هستند' : data.core.paused ? 'توقف کامل' : 'غیرفعال'}</span>
+            <button className="neo-btn primary" onClick={() => onNavigate('workers')}><Network size={14} /> مدیریت ورکرها</button>
+            <button className="neo-btn" onClick={() => onNavigate('projects')}><FolderKanban size={14} /> پروژه‌ها</button>
+            <button className="neo-btn" onClick={openRam}><MemoryStick size={14} /> کنترل منابع</button>
           </div>
         </div>
-
-        <div className="hero-orb-wrap" aria-hidden="true">
-          <div className="hero-orb">
-            <div className="orb-core"><BrainCircuit size={34} strokeWidth={1.4} /></div>
-            <div className="orb-ring orb-ring-1" />
-            <div className="orb-ring orb-ring-2" />
-            <div className="orb-ring orb-ring-3" />
-          </div>
-          <div className="orb-caption">
-            <span className="live-orb is-live" /> هسته {data.core.status === 'online' ? 'فعال' : data.core.status}
-          </div>
-          <div className="orb-stat">
-            <span>میانگین امتیاز فرصت</span>
-            <strong>{data.stats.avgScore}<small>/100</small></strong>
-          </div>
+        <div className="neo-hero-orbit" aria-hidden="true">
+          <span className="neo-orb-ring" />
+          <img src="/appfactory-icon.png" alt="" />
         </div>
       </section>
 
-      {data.autopilot && (
-        <section className="glass-card" style={{ marginBottom: 16, padding: 18 }}>
-          <div className="status-card-head" style={{ marginBottom: 8 }}>
-            <span className="icon-tile tile-purple"><BrainCircuit size={18} /></span>
-            <Badge tone={data.autopilot.enabled ? 'ok' : 'warn'}>{data.autopilot.enabled ? 'خلبان خودکار روشن' : 'خاموش'}</Badge>
-            <Badge tone="purple">{data.autopilot.maxConcurrentBuilds} بازوی ساخت</Badge>
-            {data.deploy && <Badge tone={data.deploy.hasPanelCredentials ? 'ok' : 'warn'}>بازوی مایکت {data.deploy.hasPanelCredentials ? 'آماده' : 'بدون ورود'}</Badge>}
-            {data.evolution && <Badge tone={data.evolution.running ? 'info' : 'neutral'}>تکامل v{data.evolution.version || 0}</Badge>}
-          </div>
-          <p style={{ margin: '4px 0 10px', color: 'var(--text-soft)' }}>{data.autopilot.label}</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            {data.autopilot.currentResearch
-              ? <span className="chip"><StatusDot tone="ok" pulse /><span>پژوهش: {data.autopilot.currentResearch.phase}</span></span>
-              : <span className="chip"><StatusDot tone="neutral" /><span>پژوهش: در انتظار شروع</span></span>}
-            {(data.autopilot.currentBuilds || []).map(build => (
-              <span key={build.id} className="chip"><StatusDot tone="ok" pulse /><span>ساخت {build.appName} · {build.percent}٪</span></span>
-            ))}
-            {!(data.autopilot.currentBuilds || []).length && <span className="chip"><StatusDot tone="neutral" /><span>بازوهای ساخت: آزاد</span></span>}
-            <button className="chip" onClick={() => onNavigate('requests')}><span>کلیدهای در انتظار: {data.requests?.pending || 0}</span></button>
-            <button className="chip" onClick={() => onNavigate('evolution')}><span>تکامل خودکار</span></button>
-          </div>
-        </section>
-      )}
-
       {data.core.paused && (
-        <div className="inline-error" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <span>⏸ همهٔ بازوهای AppFactory متوقف شده‌اند.</span>
-          <button className="btn btn-primary btn-sm" onClick={() => void startEverything()} disabled={ramBusy !== null}>▶️ شروع مجدد</button>
+        <div className="inline-error" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span>توقف کامل فعال است — همهٔ بازوها، پژوهش و ساخت متوقف‌اند.</span>
+          <button className="neo-btn primary sm" onClick={() => void post('start', '/control/start', undefined, 'همهٔ بازوها دوباره فعال شدند.')} disabled={busy !== null}>شروع مجدد</button>
         </div>
       )}
-      {ramOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(4,6,15,0.72)', backdropFilter: 'blur(10px)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setRamOpen(false)}>
-          <div className="glass-card" style={{ width: 'min(640px, 94vw)', maxHeight: '90vh', overflow: 'auto', padding: 24 }} onClick={ev => ev.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <h2 style={{ margin: 0, fontSize: 20 }}>کنترل مصرف رم و توقف کامل</h2>
-              <button className="icon-button" onClick={() => setRamOpen(false)} aria-label="بستن">✕</button>
+
+      <section className="neo-stats">
+        {stats.map(item => {
+          const Icon = item.icon;
+          return (
+            <div className="neo-stat-card" key={item.label} style={{ ['--tone' as string]: item.tone }}>
+              <div className="neo-stat-top">
+                <span className="neo-stat-icon"><Icon size={17} /></span>
+                <span className="neo-stat-label">{item.label}</span>
+              </div>
+              <div className="neo-stat-value">{item.value}</div>
+              <div className="neo-stat-foot">{item.foot}</div>
+              <Sparkline values={item.spark} color={item.tone} />
             </div>
-            <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.8, marginTop: 0 }}>
-              تعیین کن AppFactory چقدر اجازه دارد از رم استفاده کند. وقتی رم آزاد کمتر از حد تعیین‌شده شود، ساخت‌های جدید محدود یا متوقف می‌شوند، مرورگر بیکار بسته می‌شود و امولاتور Genymotion آزاد می‌شود. با دکمهٔ «توقف کامل» همهٔ بازوها، پژوهش و ساخت‌ها فوراً متوقف می‌شوند.
-            </p>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 10, fontSize: 13 }}>
-              <span className="chip">رم آزاد: {data.resource.availableMb} MB</span>
-              <span className="chip">کل: {data.resource.totalMb} MB</span>
-              <span className="chip">سواپ: {data.resource.swapPercent}٪</span>
-              <span className="chip">OpenCode: {data.resource.opencode.rssMb} MB</span>
+          );
+        })}
+      </section>
+
+      <div className="neo-grid-main">
+        <div className="neo-col">
+          <section className="neo-card">
+            <div className="neo-card-head">
+              <h3><Network size={16} /> شبکهٔ ورکرها <span className="neo-pill ok"><i className="neo-dot online" /> {workers?.online || 0} آنلاین از {workers?.total || 0}</span></h3>
+              <button className="neo-btn sm" onClick={() => onNavigate('workers')}>مدیریت ورکرها <ArrowLeft size={13} /></button>
             </div>
-            {data.system && (
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 12, fontSize: 12 }}>
-                <span className="chip">سیستم: {data.system.osName} · {data.system.cpuThreads} رشته CPU · {(data.system.totalMemMb / 1024).toFixed(1)}GB رم</span>
-                <span className="chip">پیشنهاد این سیستم: {data.system.recommendedAgents} ایجنت هم‌زمان</span>
-                <span className="chip">حالت فعلی: {data.autopilot?.autoScale !== false ? 'خودکار بر اساس سخت‌افزار' : 'دستی'}</span>
+            <div className="neo-workers-grid">
+              <button className="neo-worker-card" onClick={() => onNavigate('resources')} title="سرور مرکزی">
+                <div className="neo-worker-head">
+                  <div className="neo-worker-name"><Server size={13} /><span>سرور مرکزی</span></div>
+                  <span className="neo-worker-status"><i className="neo-dot online" />آنلاین</span>
+                </div>
+                <div className="neo-ring" style={{ ['--ring-value' as string]: overallPct, ['--ring-color' as string]: overallTone }}>
+                  <div className="neo-ring-inner"><strong>{overallPct}%</strong><small>بار کاری</small></div>
+                </div>
+                <div className="neo-worker-metrics">
+                  <span>RAM: <b>{ramPct}%</b></span>
+                  <span>CPU: <b>{cpuPct}%</b></span>
+                  <span>OpenCode: <b>{res.opencode.rssMb}MB</b></span>
+                  <span>تسک: <b>{data.autopilot?.currentBuilds.length || 0}</b></span>
+                </div>
+                <div className="neo-worker-role"><Zap size={11} /><span>هماهنگ‌کنندهٔ شبکه · ساخت محلی · {system?.osName || ''}</span></div>
+              </button>
+              {(workersData?.workers || []).slice(0, 3).map(worker => <WorkerCard key={worker.id} worker={worker} onClick={() => onNavigate('workers')} />)}
+            </div>
+            {!workers?.total && (
+              <div className="neo-row neo-small neo-muted" style={{ marginTop: 10, justifyContent: 'space-between' }}>
+                <span>هنوز ورکر دیگری متصل نیست. با ساختن کد ثبت‌نام، کامپیوتر دوم را به شبکه وصل کن.</span>
+                <button className="neo-btn sm primary" onClick={() => onNavigate('workers')}>افزودن ورکر</button>
               </div>
             )}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-              <button className="btn btn-primary btn-sm" onClick={() => void applyAutoTune()} disabled={ramBusy !== null}>{ramBusy === 'auto' ? '…' : `اعمال خودکار برای این سیستم (${data.system?.recommendedAgents || data.autopilot?.recommendedAgents || 2} ایجنت)`}</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => applyPreset('low')}>مصرف کم (۱ ساخت)</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => applyPreset('balanced')}>متعادل (۲ ساخت)</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => applyPreset('high')}>زیاد (۳ ساخت)</button>
+          </section>
+
+          <section className="neo-card">
+            <div className="neo-card-head">
+              <h3><FolderKanban size={16} /> آخرین پروژه‌ها</h3>
+              <button className="neo-btn sm" onClick={() => onNavigate('projects')}>مشاهده همه <ArrowLeft size={13} /></button>
             </div>
-            <div className="form-grid">
-              <label className="field field-full">
-                <span>حداقل رم آزاد برای شروع کار سنگین: {ramForm.warning} MB</span>
-                <input type="range" min={600} max={8000} step={100} value={ramForm.warning} onChange={e => setRamForm(f => ({ ...f, warning: Number(e.target.value), critical: Math.min(f.critical, Number(e.target.value) - 100) }))} />
-              </label>
-              <label className="field field-full">
-                <span>آستانهٔ بحرانی توقف کامل ساخت: {ramForm.critical} MB</span>
-                <input type="range" min={300} max={4000} step={100} value={ramForm.critical} onChange={e => setRamForm(f => ({ ...f, critical: Number(e.target.value) }))} />
-              </label>
-              <label className="field field-full" style={{ opacity: ramForm.autoScale ? 0.65 : 1 }}>
-                <span>حداکثر ساخت همزمان: {ramForm.autoScale ? (data.system?.recommendedAgents || ramForm.builds) : ramForm.builds} {ramForm.autoScale ? '(خودکار)' : ''}</span>
-                <input type="range" min={1} max={16} step={1} disabled={ramForm.autoScale} value={ramForm.autoScale ? (data.system?.recommendedAgents || ramForm.builds) : ramForm.builds} onChange={e => setRamForm(f => ({ ...f, builds: Number(e.target.value) }))} />
-              </label>
-              <label className="field field-full" style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                <input type="checkbox" checked={ramForm.autoScale} onChange={e => setRamForm(f => ({ ...f, autoScale: e.target.checked, builds: e.target.checked ? (data.system?.recommendedAgents || f.builds) : f.builds }))} />
-                <span>تنظیم خودکار تعداد ایجنت‌های ساخت بر اساس سخت‌افزار این سیستم (پیشنهاد: {data.system?.recommendedAgents || data.autopilot?.recommendedAgents || 2} ایجنت)</span>
-              </label>
-              <label className="field field-full">
-                <span>بستن مرورگر بیکار بعد از: {ramForm.browserMin} دقیقه</span>
-                <input type="range" min={1} max={30} step={1} value={ramForm.browserMin} onChange={e => setRamForm(f => ({ ...f, browserMin: Number(e.target.value) }))} />
-              </label>
+            {recentProjects.length ? (
+              <div className="neo-projects-grid">
+                {recentProjects.slice(0, 4).map(project => (
+                  <button key={project.id} className="neo-project-card" onClick={() => onOpenProject ? onOpenProject(project.id) : onNavigate('projects')}>
+                    <div className="neo-row" style={{ flexWrap: 'nowrap' }}>
+                      <span className="neo-app-icon" style={{ ['--icon-a' as string]: String((project.design.palette as string[] | undefined)?.[0] || '#8b5cf6'), ['--icon-b' as string]: String((project.design.palette as string[] | undefined)?.[1] || '#0ea5e9') }}>{project.appName?.[0] || 'A'}</span>
+                      <div style={{ minWidth: 0, textAlign: 'start' }}>
+                        <div className="neo-project-name">{project.appName || project.title}</div>
+                        <div className="neo-project-meta">{project.packageName || project.sourceNodeId}</div>
+                      </div>
+                    </div>
+                    <div className="neo-row" style={{ justifyContent: 'space-between' }}>
+                      <span className={`neo-pill ${statusTone(project.status)}`}>{statusFa(project.status)}</span>
+                      <span className="neo-small neo-muted">{project.score ? `امتیاز ${project.score}` : ''}</span>
+                    </div>
+                    <div className="neo-project-footer">
+                      <span className="neo-small neo-muted">{Number(project.pricing.priceToman) ? `${Number(project.pricing.priceToman).toLocaleString('fa-IR')} تومان` : 'قیمت‌گذاری نشده'}</span>
+                      <span className="neo-small neo-dim">{relativeTime(project.updatedAt)}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="neo-empty">
+                <FolderKanban size={22} />
+                <span>هنوز پروژه‌ای ثبت نشده است. ایده‌ای را تأیید کن تا خط تولید شروع به کار کند.</span>
+                <button className="neo-btn sm primary" onClick={() => onNavigate('ideas')}>مشاهده ایده‌ها</button>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <div className="neo-col">
+          <section className="neo-card">
+            <div className="neo-card-head">
+              <h3><Gauge size={16} /> وضعیت کلی سیستم</h3>
+              <span className="neo-small neo-dim">{system?.osName || 'Linux'} · {system?.cpuThreads || res.processCount} رشته</span>
             </div>
-            <div className="form-actions" style={{ marginTop: 14 }}>
-              <button className="btn btn-primary btn-sm" onClick={() => void saveRamSettings()} disabled={ramBusy !== null}>{ramBusy === 'save' ? '…' : 'ذخیرهٔ محدودیت‌ها'}</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => void freeMemoryNow()} disabled={ramBusy !== null}>{ramBusy === 'free' ? '…' : '🧹 آزادسازی رم الآن'}</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => void ensureOpencode()} disabled={ramBusy !== null}>{ramBusy === 'oc' ? '…' : '🔄 بررسی/راه‌اندازی OpenCode'}</button>
+            <div className="neo-system-layout">
+              <div className="neo-big-ring" style={{ ['--ring-value' as string]: overallPct, ['--ring-color' as string]: overallTone }}>
+                <div><strong>{overallPct}%</strong><span>استفادهٔ منابع</span></div>
+              </div>
+              <div className="neo-system-bars">
+                <div className="neo-bar-row"><span>CPU</span><div className="neo-bar-track"><div className="neo-bar-fill" style={{ width: `${cpuPct}%`, ['--bar-color' as string]: '#a78bfa' }} /></div><b>{cpuPct}%</b></div>
+                <div className="neo-bar-row"><span>RAM</span><div className="neo-bar-track"><div className="neo-bar-fill" style={{ width: `${ramPct}%`, ['--bar-color' as string]: '#38bdf8' }} /></div><b>{ramPct}%</b></div>
+                <div className="neo-bar-row"><span>Swap</span><div className="neo-bar-track"><div className="neo-bar-fill" style={{ width: `${Math.min(100, res.swapPercent || 0)}%`, ['--bar-color' as string]: '#2ee6a6' }} /></div><b>{res.swapPercent}%</b></div>
+                <div className="neo-bar-row"><span>Network</span><div className="neo-bar-track"><div className="neo-bar-fill" style={{ width: data.network.health?.ok ? '88%' : '12%', ['--bar-color' as string]: data.network.health?.ok ? '#fbbf5a' : '#fb7185' }} /></div><b>{data.network.health?.ok ? `${data.network.health.latencyMs ?? 0}ms` : 'قطع'}</b></div>
+              </div>
             </div>
-            <p style={{ color: 'var(--muted)', fontSize: 12, lineHeight: 1.8, margin: '12px 0 0' }}>
-              برای خاموش کردن کامل و آزادسازی کل رم (کانتینر داکر + runner + سرویس OpenCode + دیمن‌های Gradle) در ترمینال بزن: <code dir="ltr">./scripts/stop.sh --docker</code> — برای شروع دوباره: <code dir="ltr">./scripts/docker.sh up</code>
+            <div className="neo-row" style={{ marginTop: 14, gap: 8 }}>
+              <span className="neo-pill ok"><Cpu size={11} /> {workers?.capacityAgents || 0} ایجنت ساخت</span>
+              <span className="neo-pill info"><HardDrive size={11} /> {system?.freeDiskGb ?? '—'}GB دیسک آزاد</span>
+              <span className="neo-pill"><MemoryStick size={11} /> {formatMb(res.availableMb)} آزاد</span>
+            </div>
+            {system && (
+              <div className="neo-small neo-dim" style={{ marginTop: 10, lineHeight: 1.8 }}>
+                تشخیص خودکار: {system.cpuThreads} رشتهٔ CPU · {Math.round(system.totalMemMb / 1024)}GB رم · پیشنهاد {system.recommendedAgents} ایجنت هم‌زمان
+              </div>
+            )}
+          </section>
+
+          <section className="neo-card">
+            <div className="neo-card-head">
+              <h3><Activity size={16} /> فعالیت‌های اخیر</h3>
+              <button className="neo-btn sm ghost" onClick={() => onNavigate('activity')}>همه</button>
+            </div>
+            {recentActivity.length ? (
+              <div className="neo-activity-list">
+                {recentActivity.slice(0, 6).map(item => {
+                  const tone = item.severity === 'error' || /fail|error|needs_repair/i.test(item.type) ? 'var(--red)' : /myket|arion|publish|approved/i.test(item.type) ? 'var(--green)' : /task|build|worker|network/i.test(item.type) ? 'var(--blue)' : 'var(--purple)';
+                  return (
+                    <div className="neo-activity-item" key={item.id}>
+                      <span className="neo-activity-icon" style={{ ['--tone' as string]: tone }}>
+                        {/task|build/i.test(item.type) ? <Zap size={13} /> : /myket|publish/i.test(item.type) ? <Store size={13} /> : /worker|network/i.test(item.type) ? <Network size={13} /> : /fail|error/i.test(item.type) ? <BellRing size={13} /> : <Sparkles size={13} />}
+                      </span>
+                      <div className="neo-activity-body">
+                        <div className="neo-activity-title">{item.title || item.detail}</div>
+                        <div className="neo-activity-meta"><Clock3 size={10} /> {relativeTime(item.ts)} {item.projectName ? `· ${item.projectName}` : ''}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="neo-empty"><Sparkles size={20} /><span>فعالیتی ثبت نشده است.</span></div>
+            )}
+          </section>
+
+          <section className="neo-card" style={{ padding: 12 }}>
+            <img src="/arion-banner.jpg" alt="ARION" className="neo-arion-banner" />
+            <div className="neo-between" style={{ marginTop: 10 }}>
+              <div>
+                <div style={{ fontWeight: 650, fontSize: 12 }}>اکوسیستم ARION</div>
+                <div className="neo-small neo-muted">هویت، تحلیل، تبلیغات و همگام‌سازی ابری</div>
+              </div>
+              <button className="neo-btn sm" onClick={() => onNavigate('arion')}>جزئیات</button>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {ramOpen && (
+        <div className="neo-modal-layer" onClick={() => setRamOpen(false)}>
+          <div className="neo-modal" onClick={e => e.stopPropagation()}>
+            <div className="neo-modal-head">
+              <h2><MemoryStick size={18} /> کنترل مصرف رم و توقف کامل</h2>
+              <button className="neo-icon-btn" onClick={() => setRamOpen(false)} aria-label="بستن">✕</button>
+            </div>
+            <p className="neo-small neo-muted" style={{ lineHeight: 1.9, marginBottom: 10 }}>
+              تعیین کن AppFactory چقدر اجازه دارد از رم استفاده کند. با «توقف کامل» همهٔ بازوها، پژوهش و ساخت‌ها فوراً متوقف می‌شوند.
             </p>
-            <div style={{ borderTop: '1px solid var(--stroke)', marginTop: 18, paddingTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <div className="neo-row" style={{ marginBottom: 10 }}>
+              <span className="neo-pill">رم آزاد: {res.availableMb} MB</span>
+              <span className="neo-pill">کل: {res.totalMb} MB</span>
+              <span className="neo-pill">سواپ: {res.swapPercent}٪</span>
+              <span className="neo-pill">OpenCode: {res.opencode.rssMb} MB</span>
+              {system && <span className="neo-pill info">پیشنهاد این سیستم: {system.recommendedAgents} ایجنت</span>}
+            </div>
+            <div className="neo-row" style={{ marginBottom: 10 }}>
+              <button className="neo-btn primary sm" onClick={() => void autoTune()} disabled={busy !== null}>{busy === 'auto' ? '…' : `اعمال خودکار برای این سیستم (${system?.recommendedAgents || 2} ایجنت)`}</button>
+              <button className="neo-btn sm" onClick={() => setRamForm(f => ({ ...f, warning: 1900, critical: 1200, builds: 1, browserMin: 2, autoScale: false }))}>مصرف کم (۱ ساخت)</button>
+              <button className="neo-btn sm" onClick={() => setRamForm(f => ({ ...f, warning: 1400, critical: 800, builds: 2, browserMin: 5, autoScale: false }))}>متعادل (۲ ساخت)</button>
+              <button className="neo-btn sm" onClick={() => setRamForm(f => ({ ...f, warning: 1100, critical: 650, builds: 3, browserMin: 10, autoScale: false }))}>زیاد (۳ ساخت)</button>
+            </div>
+            <div className="neo-form-grid">
+              <label className="neo-field full"><span>حداقل رم آزاد برای شروع کار سنگین: {ramForm.warning} MB</span><input type="range" min={600} max={8000} step={100} value={ramForm.warning} onChange={e => setRamForm(f => ({ ...f, warning: Number(e.target.value), critical: Math.min(f.critical, Number(e.target.value) - 100) }))} /></label>
+              <label className="neo-field full"><span>آستانهٔ بحرانی توقف ساخت: {ramForm.critical} MB</span><input type="range" min={300} max={4000} step={100} value={ramForm.critical} onChange={e => setRamForm(f => ({ ...f, critical: Number(e.target.value) }))} /></label>
+              <label className="neo-field full" style={{ opacity: ramForm.autoScale ? 0.65 : 1 }}><span>حداکثر ساخت هم‌زمان: {ramForm.autoScale ? (system?.recommendedAgents || ramForm.builds) : ramForm.builds} {ramForm.autoScale ? '(خودکار)' : ''}</span><input type="range" min={1} max={16} step={1} disabled={ramForm.autoScale} value={ramForm.autoScale ? (system?.recommendedAgents || ramForm.builds) : ramForm.builds} onChange={e => setRamForm(f => ({ ...f, builds: Number(e.target.value) }))} /></label>
+              <label className="neo-field full" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={ramForm.autoScale} onChange={e => setRamForm(f => ({ ...f, autoScale: e.target.checked, builds: e.target.checked ? (system?.recommendedAgents || f.builds) : f.builds }))} /><span>تنظیم خودکار تعداد ایجنت‌ها بر اساس سخت‌افزار این سیستم</span></label>
+              <label className="neo-field full"><span>بستن مرورگر بیکار بعد از: {ramForm.browserMin} دقیقه</span><input type="range" min={1} max={30} step={1} value={ramForm.browserMin} onChange={e => setRamForm(f => ({ ...f, browserMin: Number(e.target.value) }))} /></label>
+            </div>
+            <div className="neo-row" style={{ marginTop: 12 }}>
+              <button className="neo-btn primary sm" onClick={() => void saveRam()} disabled={busy !== null}>{busy === 'save' ? '…' : 'ذخیرهٔ محدودیت‌ها'}</button>
+              <button className="neo-btn sm" onClick={() => void post('free', '/control/free-memory', undefined, 'پاکسازی رم انجام شد.')} disabled={busy !== null}>{busy === 'free' ? '…' : 'آزادسازی رم الآن'}</button>
+              <button className="neo-btn sm" onClick={() => void post('oc', '/control/ensure-opencode', undefined, 'OpenCode بررسی/راه‌اندازی شد.')} disabled={busy !== null}>{busy === 'oc' ? '…' : 'بررسی OpenCode'}</button>
+            </div>
+            <div style={{ borderTop: '1px solid var(--stroke)', marginTop: 14, paddingTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {data.core.paused ? (
-                <button className="btn btn-primary" onClick={() => void startEverything()} disabled={ramBusy !== null}>▶️ شروع مجدد همهٔ کارها</button>
+                <button className="neo-btn primary" onClick={() => void post('start', '/control/start', undefined, 'AppFactory دوباره شروع کرد.')} disabled={busy !== null}><Play size={14} /> شروع مجدد همهٔ کارها</button>
               ) : (
-                <button className="btn btn-danger" onClick={() => void stopEverything()} disabled={ramBusy !== null} style={{ background: 'rgba(255,107,107,0.16)', color: '#ff8b8b', border: '1px solid rgba(255,107,107,0.4)' }}>⏸ توقف کامل همهٔ کارها (پژوهش، ساخت، انتشار)</button>
+                <button className="neo-btn danger" onClick={() => void post('stop', '/control/stop-all', undefined, 'همهٔ کارها متوقف شد.')} disabled={busy !== null}><Square size={13} /> توقف کامل همهٔ کارها (پژوهش، ساخت، انتشار)</button>
               )}
             </div>
           </div>
         </div>
       )}
-      <section className="status-grid">
-        <button className="status-card glass-card" onClick={() => onNavigate('settings')}>
-          <div className="status-card-head"><span className="icon-tile tile-purple"><BrainCircuit size={18} /></span><StatusDot tone={opencode.ok ? 'ok' : 'danger'} pulse={opencode.ok} /><span className="status-word">{opencode.ok ? 'متصل' : 'آفلاین'}</span></div>
-          <h3>OpenCode Go</h3>
-          <p>{opencode.baseUrl?.replace('http://', '') || 'سرویس محلی'} · {opencode.version || 'نامشخص'}</p>
-          <div className="status-card-foot"><span>{model.model}</span><span>{opencode.latencyMs ?? '—'} میلی‌ثانیه</span></div>
-        </button>
-        <button className="status-card glass-card" onClick={() => onNavigate('telegram')}>
-          <div className="status-card-head"><span className="icon-tile tile-cyan"><Send size={17} /></span><StatusDot tone={telegram.running ? 'ok' : telegram.configured ? 'warn' : 'neutral'} pulse={telegram.running} /><span className="status-word">{telegram.running ? 'در حال گوش دادن' : telegram.configured ? 'متوقف' : 'تنظیم نشده'}</span></div>
-          <h3>تلگرام</h3>
-          <p>{telegram.botUsername ? `@${telegram.botUsername}` : 'پولینگ طولانی · مالک خصوصی'}</p>
-          <div className="status-card-foot"><span>{telegram.commandsHandled} فرمان</span><span>{telegram.updatesReceived} به‌روزرسانی</span></div>
-        </button>
-        <button className="status-card glass-card" onClick={() => onNavigate('network')}>
-          <div className="status-card-head"><span className="icon-tile tile-blue"><Globe2 size={17} /></span><StatusDot tone={network.health?.ok ? 'ok' : 'danger'} pulse={network.health?.ok} /><span className="status-word">{network.health?.ok ? 'سالم' : 'در دسترس نیست'}</span></div>
-          <h3>سایفون</h3>
-          <p>{network.proxy} · خروج {network.health?.exitIp || 'نامشخص'}</p>
-          <div className="status-card-foot"><span>فروشگاه‌ها: {network.storePolicy === 'direct' ? 'مستقیم' : 'پروکسی'}</span><span>{network.health?.latencyMs ?? '—'} میلی‌ثانیه</span></div>
-        </button>
-        <button className="status-card glass-card" onClick={() => onNavigate('resources')}>
-          <div className="status-card-head"><span className="icon-tile tile-green"><MemoryStick size={17} /></span><StatusDot tone={resource.level === 'normal' ? 'ok' : resource.level === 'warning' ? 'warn' : 'danger'} /><span className="status-word">{resource.level === 'normal' ? 'عادی' : resource.level === 'warning' ? 'هشدار' : 'بحرانی'}</span></div>
-          <h3>حافظه</h3>
-          <p>{formatMb(resource.availableMb)} آزاد از {formatMb(resource.totalMb)}</p>
-          <div className="status-card-foot"><span>سواپ {resource.swapPercent}٪</span><span>پردازنده {resource.cpuPercent}٪</span></div>
-        </button>
-      </section>
-
-      <div className="overview-grid">
-        <section className="overview-main">
-          <GlassCard className="research-panel">
-            <SectionHeader
-              eyebrow="شکارچی ایده"
-              title={research ? research.title : 'پژوهش فعالی وجود ندارد'}
-              subtitle={research ? research.phase : 'برای کشف، اعتبارسنجی و امتیازدهی فرصتهای واقعی یک چرخه شروع کن.'}
-              action={<button className="text-link" onClick={() => onNavigate('hunter')}>باز کردن شکارچی <ChevronRight size={14} /></button>}
-            />
-            {research ? (
-              <>
-                <div className="phase-dots">
-                  {Array.from({ length: 12 }).map((_, i) => (
-                    <span key={i} className={`phase-dot ${i + 1 < (research.phaseIndex || 1) ? 'done' : ''} ${i + 1 === (research.phaseIndex || 1) && active ? 'current' : ''}`} title={`Phase ${i + 1}`} />
-                  ))}
-                </div>
-                <div className="research-counts">
-                  <div><span>{counters.sources || 0}</span><small>منبع</small></div>
-                  <div><span>{counters.problems || 0}</span><small>مشکل</small></div>
-                  <div><span>{counters.candidates || 0}</span><small>کاندید</small></div>
-                  <div><span>{counters.competitors || 0}</span><small>رقیب</small></div>
-                  <div className="queue-count"><span>{data.queue.pending}</span><small>در صف</small></div>
-                </div>
-                <ResearchControls session={research} onChanged={refresh} />
-              </>
-            ) : (
-              <EmptyState
-                icon={Radio}
-                title="موتور پژوهش در انتظار است"
-                description="شکارچی شکایتهای عمومی را جستجو میکند، تقاضا را خوشهبندی میکند، مایکت، کافهبازار و گوگلپلی را بررسی میکند و گزارش مستند میسازد."
-                action={<button className={`btn btn-primary btn-sm ${starting ? 'is-loading' : ''}`} onClick={() => void startResearch()} disabled={starting}><Zap size={15} /> شروع چرخهٔ خودمختار</button>}
-              />
-            )}
-          </GlassCard>
-
-          <div className="opp-section">
-            <SectionHeader
-              eyebrow="آخرین اطلاعات"
-              title="فرصت‌های کشف‌شده"
-              subtitle="امتیازدهی بر اساس تقاضای واقعی و شواهد فروشگاه‌ها."
-              action={<button className="text-link" onClick={() => onNavigate('opportunities')}>همه <ArrowRight size={14} /></button>}
-            />
-            {data.latestIdeas.length ? (
-              <div className="opp-grid">
-                {data.latestIdeas.slice(0, 2).map(candidate => <OpportunityCard key={candidate.id} candidate={candidate} onOpen={onOpenCandidate} />)}
-              </div>
-            ) : (
-              <GlassCard className="empty-card">
-                <EmptyState icon={Trophy} title="هنوز فرصتی وجود ندارد" description="گزارش‌ها فقط بعد از جمع‌آوری شواهد واقعی و لیستینگ‌های فروشگاه ظاهر می‌شوند." />
-              </GlassCard>
-            )}
-          </div>
-        </section>
-
-        <aside className="overview-rail">
-          <GlassCard className="rail-card">
-            <SectionHeader eyebrow="علائم حیاتی" title="نبض سیستم" />
-            <MetricBar label="حافظهٔ آزاد" value={resource.availableMb} max={resource.totalMb} caption={formatMb(resource.availableMb)} tone={resource.level === 'critical' ? 'red' : resource.level === 'warning' ? 'amber' : 'green'} />
-            <MetricBar label="سواپ مصرفی" value={resource.swapPercent} max={100} caption={`${resource.swapPercent}%`} tone={resource.swapPercent > 70 ? 'red' : 'purple'} />
-            <MetricBar label="پردازنده" value={resource.cpuPercent} max={100} caption={`${resource.cpuPercent}%`} tone="cyan" />
-            <div className="process-list">
-              <div><span>هسته</span><strong>{resource.ownRssMb} MB</strong></div>
-              <div><span>مرورگر</span><strong>{resource.browser.rssMb} MB</strong></div>
-              <div><span>OpenCode</span><strong>{resource.opencode.rssMb} MB</strong></div>
-            </div>
-            <div className="rail-note"><Cpu size={14} /> همزمانی {resource.concurrencyLimit} · صف {data.queue.size}</div>
-          </GlassCard>
-
-          <GlassCard className="rail-card">
-            <SectionHeader eyebrow="جریان زنده" title="فعالیت اخیر" action={<Activity size={16} className="muted-icon" />} />
-            {data.recentEvents.length ? (
-              <div className="activity-list">
-                {data.recentEvents.slice(0, 7).map(event => (
-                  <div className="activity-item" key={`${event.sessionId}-${event.id}`}>
-                    <span className={`activity-dot ${event.type === 'error' || event.type === 'warning' ? 'warn' : event.type === 'report' ? 'good' : ''}`} />
-                    <div>
-                      <p>{event.message}</p>
-                      <span><Clock3 size={11} /> {relativeTime(event.ts)} · {phaseFa(event.phase)}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="rail-empty">فعالیتی ثبت نشده. یک چرخهٔ پژوهش شروع کن.</div>
-            )}
-          </GlassCard>
-
-          <GlassCard className="rail-card accent-card">
-            <div className="accent-card-head"><span className="icon-tile tile-purple"><ShieldCheck size={17} /></span><Badge tone="purple">سیاست تأییدشده</Badge></div>
-            <h3>بدون fallback پنهانی</h3>
-            <p>دامنه‌های تحت سیاست پروکسی در صورت خطا بسته می‌شوند. آخرین تست، IP خروجی را مقایسه و پروکسی مرده را آزمایش کرد.</p>
-            <button className="text-link" onClick={() => onNavigate('network')}>اجرای تشخیص <ArrowRight size={14} /></button>
-          </GlassCard>
-          <div className="last-updated"><span className="live-orb is-live" /> زنده · به‌روزرسانی {formatDate(data.core.startedAt)}</div>
-        </aside>
-      </div>
-      {loading && <div className="page-veil"><Spinner /></div>}
-      {error && <div className="inline-error">{error}</div>}
     </div>
   );
 }
+

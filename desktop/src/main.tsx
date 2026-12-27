@@ -9,6 +9,7 @@ import './styles/pages.css';
 import './styles/wizard.css';
 import './styles/rtl.css';
 import './styles/liquid-glass.css';
+import './styles/neon-dashboard.css';
 
 // Open external links in the system browser when running inside Tauri.
 document.addEventListener('click', event => {

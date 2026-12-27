@@ -39,6 +39,7 @@ Behind the scenes, AppFactory also logs into the **Tapsell** publisher panel wit
 - [Windows Installation](#windows-installation)
 - [Native Installation (Linux)](#native-installation-linux)
 - [Adaptive Hardware Scaling](#adaptive-hardware-scaling)
+- [Distributed Worker Network](#distributed-worker-network)
 - [Configuration](#configuration)
 - [Usage](#usage)
 - [Build Pipeline and Quality Gates](#build-pipeline-and-quality-gates)
@@ -126,6 +127,7 @@ Full rulebook and integration guide: [`docs/ARION_INTEGRATION.md`](docs/ARION_IN
 ### Continuous Multi-Arm AutoPilot
 - Never idles: research, builds, publishing, upgrades, and self-evolution run back-to-back
 - **Adaptive concurrent build agents**: auto-detects CPU threads and RAM and scales up to **16 parallel build agents** to use each machine's capacity
+- **Distributed Worker Network**: connect multiple Windows/Linux computers through one central dashboard; each Worker reports live telemetry, runs OpenCode/Android locally, claims role-based tasks from an adaptive scheduler, and recovers safely when offline
 - Parallel arms: **1 research** + **adaptive build agents (1-16)** + **1 Myket deploy** + **1 key agent** + **1 idle upgrader** + **1 evolution** arm
 - **Cross-platform**: Linux native/Docker and native Windows 10/11 PowerShell installer + start/stop scripts
 - Automatic retry for failed candidates/builds (up to 3 attempts)
@@ -139,6 +141,9 @@ Full rulebook and integration guide: [`docs/ARION_INTEGRATION.md`](docs/ARION_IN
 - No internal theme/motif names shown in UI; no starter preview placeholder
 - Real OpenStreetMap maps via `OsmMapView` when the product needs maps (never fake Canvas maps)
 - Mandatory both ad slots: `ArionAdSlot("home_native")` and `TapsellAdSlot("home_native")`
+- Category-specific visual identity: palette, mood, content density and interaction style are derived from the app category/audience instead of reusing one universal template look; Liquid Glass is a quality reference, not a copied theme
+- Subtle attribution in Settings/About: «ساخته‌شده توسط خط تولید خودکار اپلیکیشن Amiraligrr»
+- Screenshot quality engine: splash/loading/onboarding frames are skipped, blank/low-variance frames are rejected programmatically, and duplicates are filtered so only real product screens are submitted
 - New app packages follow `amiraligrr.appfactory.*` (legacy published apps keep `ir.appfactory.*`)
 - Short app names (2–3 words, max 24 chars) and concise store descriptions (~120–180 words, max 1400 chars)
 - Local icon engine: 2x supersampling, aurora mesh backgrounds, category glyphs, adaptive/mipmap outputs
@@ -262,6 +267,8 @@ app-factory/
 │   │   ├── evolution/       # Self-evolution arm
 │   │   ├── resource/        # RAM/swap monitor and thresholds (Linux + Windows)
 │   │   ├── system/          # Hardware detection and adaptive agent scaling
+│   │   ├── network/         # Distributed workers, tasks, scheduler, projects, sync
+│   │   ├── monetization/    # Myket pricing engine and IAP plan
 │   │   ├── network/         # Proxy and leak testing
 │   │   ├── telegram/        # Owner-only Telegram bot
 │   │   └── ...
@@ -274,11 +281,13 @@ app-factory/
 │   ├── key-agent.mjs        # Myket/Tapsell key agent
 │   ├── app-icon.py          # Icon generation engine
 │   ├── system-profile-lib.mjs  # Hardware profile helper (CLI + runner formula)
+│   ├── worker-agent.mjs     # Distributed Worker Agent (register/telemetry/claim/execute)
+│   ├── install-worker-windows.ps1 / start-worker-windows.ps1 / stop-worker-windows.ps1
 │   ├── install-windows.ps1 / start-windows.ps1 / stop-windows.ps1
 │   ├── docker.sh / start.sh / stop.sh / install.sh / doctor.sh / backup.sh
 │   └── ...
 ├── docker/                  # Web gateway and container entrypoint
-├── docs/                    # Architecture, Linux/Windows install, ARION, Myket, Tapsell, security
+├── docs/                    # Architecture, Linux/Windows install, distributed network, ARION, Myket, Tapsell, security
 ├── config/                  # sample systemd user service
 ├── Dockerfile / docker-compose.yml
 ├── .env.example
@@ -441,6 +450,44 @@ agents = min(
 
 ---
 
+## Distributed Worker Network
+
+One central AppFactory server coordinates many independent Worker computers over authenticated HTTP/HTTPS. Each Worker runs its own Node.js, OpenCode, Android SDK, JDK and Genymotion/physical device; the central server is the authoritative store for research, ideas, projects, tasks, workers, QA reports, activity history, ARION links, Myket metadata and pricing — while source code, workspaces and APKs stay local to each Worker.
+
+### Highlights
+
+- **Worker identity & security:** one-time expiring enrollment tokens, hashed device tokens (`wkt_...`), token rotation, revocation, timing-safe authentication, audit logs
+- **Live telemetry:** CPU %, RAM total/available, OpenCode process count + RSS, Node RSS, disk free, active tasks, current role, network health, heartbeat freshness; offline workers stay visible in the dashboard
+- **Real capacity discovery:** first-run controlled OpenCode probe measures peak memory; scheduler combines measured capacity, hardware limits, available RAM and a configurable safety margin (`distributed.safetyMarginPercent`, default 15%)
+- **Adaptive role scheduling:** tasks carry roles (market research, idea validation, product planning, UI/UX, Android development, QA, screenshots, monetization, publishing, maintenance) and resource classes (light/medium/heavy); the scheduler matches priority, dependencies, required role and free capacity per worker
+- **Atomic task leases & recovery:** claims/leases are transactional; expired leases or disconnected workers automatically return unfinished tasks to the queue for another worker (bounded retries); projects never disappear when their original worker goes offline
+- **Project pipeline:** validation → planning → Android build (OpenCode + template + local Gradle + device QA/screenshots) → monetization/pricing → ready for store; every stage records timeline events and QA checks
+- **Unified history:** existing local DB research/builds/exports are automatically reconciled into central projects; each Worker pushes its existing local research history on first connection using stable IDs and idempotent sync
+- **No large artifacts in central DB:** central stores metadata, screenshots references, logs, telemetry and history; workspaces/APKs remain on Workers
+- **Dashboard:** dedicated Projects (list + deep detail page), Worker Network (telemetry, enrollment, rotation/revocation, history), Task Queue, Production Pipeline kanban, Monetization, Myket Publishing, ARION Integrations, Analytics and Activity History pages
+
+### Connect a Windows Worker
+
+```powershell
+git clone https://github.com/amiraligrr/app-factory.git
+cd app-factory
+powershell -ExecutionPolicy Bypass -File .\scripts\install-worker-windows.ps1 `
+  -CentralUrl "http://<central-server>:8088" -EnrollmentToken "enr_..." -Name "Brother-PC"
+```
+
+Or double-click `scripts\install-worker-windows.bat`. Create the one-time token in **Worker Network → Add Worker**. The installer sets up tools, registers the device (token stored only in `%USERPROFILE%\.config\appfactory\worker.json` with 0600 permissions), creates an **AppFactory Worker** logon task, and starts the agent. Stop/start manually with `scripts\stop-worker-windows.ps1` / `scripts\start-worker-windows.ps1`.
+
+### Connect a Linux Worker
+
+```bash
+node scripts/worker-agent.mjs --central "http://<central-server>:8088" --enroll "enr_..." --name "Linux-Node"
+# optional systemd user service: config/appfactory-worker.service
+```
+
+Full architecture, roles, APIs, enviroment variables, security model and recovery details: **[docs/DISTRIBUTED_NETWORK.md](docs/DISTRIBUTED_NETWORK.md)**.
+
+---
+
 ## Configuration
 
 `~/.config/appfactory/config.json` stores public settings; secrets are encrypted in `secrets.json` using AES-256-GCM. Environment overrides (see `.env.example`):
@@ -465,6 +512,7 @@ Main configuration groups:
 - `evolution`: enabled and interval
 - `telegram`: enabled, owner user ID, polling timeout
 - `network`: HTTP/SOCKS5 proxy, domain policy, health checks
+- `distributed`: Worker network enable, auto-scheduling, lease duration, heartbeat timeout, safety margin, enrollment token TTL
 
 > Secrets (Myket/Tapsell sessions and passwords, ARION credentials, Telegram bot token, API token) are never written to the repository, logs, or Telegram messages.
 
@@ -510,6 +558,8 @@ POST /api/upgrader/tick
 ---
 
 ## Build Pipeline and Quality Gates
+
+The quality engine enforces real product depth and honest store readiness: category-specific design identity, real persisted data, functional empty/loading/error states, screenshot validation that rejects splash/loading/blank/duplicate frames, ARION/Tapsell wiring checks, attribution in About/Settings, pricing justification from the pricing engine, a QA gate that blocks broken builds from publication, and bounded automatic repair attempts.
 
 ```text
 Approved opportunity (or AutoPilot candidate)
@@ -616,6 +666,7 @@ DOCKER_HOST=unix:///var/run/docker.sock docker update --restart=no appfactory
 - Myket/Tapsell panel logins use the owner's own browser session; AppFactory does **not** bypass captchas and waits for the owner when manual verification is required.
 - Generated reports (`docs/*-report.json`, `docs/*PUBLISH_REPORT.md`) and the `reports/` folder are git-ignored to prevent accidental publication of account/app data.
 - Before contributing, check `git status` and run a secret scan; never commit credentials or personal data.
+- Worker enrollment tokens are one-time and expiring; device tokens are stored hashed on the server and only in a 0600 local config file on the Worker; never embed tokens in installer binaries.
 
 ---
 
@@ -649,6 +700,7 @@ npm run test:integration # live integration against services
 
 - [Installation Guide (Linux & Windows)](docs/INSTALL.md)
 - [Windows Guide](docs/WINDOWS.md)
+- [Distributed Worker Network](docs/DISTRIBUTED_NETWORK.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [ARION Integration Guide](docs/ARION_INTEGRATION.md)
 - [Docker Operations](docs/DOCKER.md)

@@ -13,6 +13,7 @@ RUN cd desktop && npm ci --no-audit --no-fund
 
 COPY desktop/index.html desktop/tsconfig.json desktop/vite.config.ts desktop/
 COPY desktop/src desktop/src
+COPY desktop/public desktop/public
 RUN cd desktop && VITE_APPFACTORY_WEB=1 npm run build
 
 FROM node:24-bookworm-slim AS runtime

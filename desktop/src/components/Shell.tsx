@@ -1,23 +1,26 @@
 import {
-  LayoutDashboard, Sparkles, History, Trophy, Send, Wifi, Cpu, Settings, Menu, X, Hammer, Smartphone, Dna, KeyRound,
+  LayoutDashboard, FolderKanban, Lightbulb, Search, Network, ListChecks, GitBranch,
+  Smartphone, Wallet, Store, Link2, BarChart3, History, Settings, Menu, X, Bell,
+  Sun, Moon, Sparkles, Cpu,
   type LucideIcon,
 } from 'lucide-react';
 import type { Overview, PageKey } from '../lib/types';
-import { formatMb, formatUptime } from '../lib/format';
-import { StatusDot } from './ui';
+import { relativeTime } from '../lib/format';
 
-export const NAV: Array<{ key: PageKey; label: string; icon: LucideIcon }> = [
-  { key: 'overview', label: 'نمای کلی', icon: LayoutDashboard },
-  { key: 'hunter', label: 'شکارچی ایده', icon: Sparkles },
-  { key: 'history', label: 'تاریخچه پژوهش', icon: History },
-  { key: 'opportunities', label: 'فرصت‌ها', icon: Trophy },
-  { key: 'builds', label: 'کارگاه ساخت', icon: Hammer },
-  { key: 'apps', label: 'اپ‌های من', icon: Smartphone },
-  { key: 'evolution', label: 'تکامل خودکار', icon: Dna },
-  { key: 'requests', label: 'کلیدها و درخواست‌ها', icon: KeyRound },
-  { key: 'telegram', label: 'تلگرام', icon: Send },
-  { key: 'network', label: 'شبکه', icon: Wifi },
-  { key: 'resources', label: 'منابع', icon: Cpu },
+export const NAV: Array<{ key: PageKey; label: string; icon: LucideIcon; countKey?: 'projects' | 'ideas' | 'workers' | 'tasks' }> = [
+  { key: 'overview', label: 'داشبورد', icon: LayoutDashboard },
+  { key: 'projects', label: 'پروژه‌ها', icon: FolderKanban, countKey: 'projects' },
+  { key: 'ideas', label: 'ایده‌ها', icon: Lightbulb, countKey: 'ideas' },
+  { key: 'research', label: 'پژوهش', icon: Search },
+  { key: 'workers', label: 'شبکهٔ ورکرها', icon: Network, countKey: 'workers' },
+  { key: 'tasks', label: 'صف وظایف', icon: ListChecks, countKey: 'tasks' },
+  { key: 'pipeline', label: 'خط تولید', icon: GitBranch },
+  { key: 'applications', label: 'اپلیکیشن‌ها', icon: Smartphone },
+  { key: 'monetization', label: 'درآمد و قیمت‌گذاری', icon: Wallet },
+  { key: 'myket', label: 'انتشار مایکت', icon: Store },
+  { key: 'arion', label: 'یکپارچه‌سازی ARION', icon: Link2 },
+  { key: 'analytics', label: 'تحلیل‌ها', icon: BarChart3 },
+  { key: 'activity', label: 'تاریخچهٔ فعالیت', icon: History },
   { key: 'settings', label: 'تنظیمات', icon: Settings },
 ];
 
@@ -28,124 +31,124 @@ export function Sidebar({ page, onNavigate, overview, open, onClose }: {
   open: boolean;
   onClose: () => void;
 }) {
-  const candidateCount = overview?.stats.candidates || 0;
-  const activeBuilds = overview?.buildStats?.active || 0;
+  const dist = overview?.distributed;
+  const counts: Record<string, number | undefined> = {
+    projects: dist?.projects.total,
+    ideas: dist?.projects.totalIdeas,
+    workers: dist?.workers.online,
+    tasks: (dist?.tasks.queued || 0) + (dist?.tasks.running || 0),
+  };
   return (
     <>
-      {open && <button className="sidebar-scrim" onClick={onClose} aria-label="Close menu" />}
+      {open && <button className="sidebar-scrim" onClick={onClose} aria-label="بستن منو" />}
       <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
         <div className="brand">
           <div className="brand-mark">
-            <Sparkles size={20} strokeWidth={1.7} />
-            <span className="brand-orbit" />
+            <img src="/appfactory-icon.png" alt="AppFactory" />
           </div>
           <div className="brand-copy">
-            <div className="brand-name">AppFactory</div>
-            <div className="brand-sub">هوش خودمختار اپلیکیشن</div>
+            <div className="brand-name">AppFactory <span className="brand-version">v3.0</span></div>
+            <div className="brand-sub">کارخانهٔ خودمختار اپلیکیشن</div>
           </div>
-          <button className="icon-button sidebar-close" onClick={onClose} aria-label="Close menu"><X size={18} /></button>
+          <button className="icon-button sidebar-close" onClick={onClose} aria-label="بستن"><X size={17} /></button>
         </div>
 
-        <button className="new-research" onClick={() => { onNavigate('hunter'); onClose(); }}>
-          <Sparkles size={16} />
-          <span>پژوهش جدید</span>
-          <span className="key-hint">N</span>
-        </button>
-
-        <nav className="nav">
-          <div className="nav-caption">میزکار</div>
+        <nav className="nav" aria-label="ناوبری اصلی">
+          <div className="nav-caption">پلتفرم تولید</div>
           {NAV.map(item => {
             const Icon = item.icon;
             const active = page === item.key;
+            const count = item.countKey ? counts[item.countKey] : undefined;
             return (
               <button
                 key={item.key}
                 className={`nav-item ${active ? 'active' : ''}`}
                 onClick={() => { onNavigate(item.key); onClose(); }}
                 aria-current={active ? 'page' : undefined}
+                title={item.label}
               >
-                <span className="nav-icon"><Icon size={18} strokeWidth={1.8} /></span>
+                <span className="nav-icon"><Icon size={16} strokeWidth={1.85} /></span>
                 <span className="nav-label">{item.label}</span>
-                {item.key === 'opportunities' && candidateCount > 0 && <span className="nav-count">{candidateCount}</span>}
-                {item.key === 'builds' && activeBuilds > 0 && <span className="nav-count">{activeBuilds}</span>}
-                {item.key === 'apps' && overview?.buildStats?.completed ? <span className="nav-count">{overview.buildStats.completed}</span> : null}
-                {item.key === 'requests' && (overview?.requests?.pending || 0) > 0 && <span className="nav-count">{overview?.requests?.pending}</span>}
-                {item.key === 'hunter' && overview?.research && ['running', 'queued', 'paused'].includes(overview.research.status) && (
-                  <span className={`nav-live ${overview.research.status}`} />
-                )}
+                {!!count && <span className="nav-count">{count}</span>}
+                {item.key === 'research' && overview?.research && ['running', 'queued', 'paused'].includes(overview.research.status) && <span className="nav-live" />}
               </button>
             );
           })}
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="core-mini">
-            <div className="core-mini-head">
-              <span className="core-mini-title">سیستم</span>
-              <span className="core-mini-uptime">{overview ? formatUptime(overview.core.uptimeSec) : '—'}</span>
-            </div>
-            <div className="core-mini-row">
-              <StatusDot tone={overview?.core.status === 'online' ? 'ok' : 'warn'} pulse />
-              <span>هسته</span>
-              <span className="core-mini-value">{overview?.core.status === 'online' ? 'فعال' : (overview?.core.status || 'نامشخص')}</span>
-            </div>
-            <div className="core-mini-row">
-              <StatusDot tone={overview?.model.connected ? 'ok' : 'danger'} />
-              <span>مدل هوش مصنوعی</span>
-              <span className="core-mini-value">{overview?.model.connected ? 'آماده' : 'آفلاین'}</span>
-            </div>
-            <div className="core-mini-row">
-              <StatusDot tone={overview?.network.health?.ok ? 'ok' : 'warn'} />
-              <span>سایفون</span>
-              <span className="core-mini-value">{overview?.network.health?.ok ? 'سالم' : 'بررسی'}</span>
-            </div>
-            <div className="core-mini-row">
-              <StatusDot tone={overview && overview.resource.level !== 'normal' ? 'warn' : 'ok'} />
-              <span>حافظه</span>
-              <span className="core-mini-value">{overview ? formatMb(overview.resource.availableMb) : '—'} آزاد</span>
-            </div>
+          <div className="neo-arion-card">
+            <img src="/arion-banner.jpg" alt="ARION" />
+            <b>ARION</b>
+            <span>Powered by ARION</span>
           </div>
-          <div className="version-line">AppFactory <span>نسخه ۰.۱.۰</span></div>
+          <div className="version-line">AppFactory 3.0 · Distributed Network</div>
         </div>
       </aside>
     </>
   );
 }
 
-export function Topbar({ title, subtitle, overview, onMenu, onNavigate }: {
-  title: string;
-  subtitle: string;
+export function Topbar({
+  overview, onMenu, onNavigate, search, onSearch, theme, onToggleTheme,
+}: {
   overview: Overview | null;
   onMenu: () => void;
   onNavigate: (page: PageKey) => void;
+  search: string;
+  onSearch: (value: string) => void;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
 }) {
-  const proxyTone = overview?.network.health?.ok ? 'ok' : 'warn';
-  const ramTone = !overview ? 'neutral' : overview.resource.level === 'normal' ? 'ok' : overview.resource.level === 'warning' ? 'warn' : 'danger';
+  const owner = overview?.setup.ownerName?.trim() || 'Amiraligrr';
+  const dist = overview?.distributed;
+  const auto = overview?.autopilot;
+  const activeAlerts = (dist?.projects.needsRepair || 0) + (dist?.tasks.failed || 0) + (overview?.deploy?.lastError ? 1 : 0);
+  const liveLabel = auto?.enabled ? (auto.state === 'building' ? 'در حال ساخت' : auto.state === 'working' ? 'در حال کار' : 'فعال') : 'متوقف';
   return (
     <header className="topbar">
-      <button className="icon-button mobile-menu" onClick={onMenu} aria-label="Open menu"><Menu size={20} /></button>
-      <div className="topbar-titles">
-        <h1>{title}</h1>
-        <p>{subtitle}</p>
-      </div>
-      <div className="topbar-chips">
-        <button className="chip" onClick={() => onNavigate('resources')} title="مصرف منابع">
-          <StatusDot tone={ramTone} />
-          <span className="chip-label">رم</span>
-          <strong>{overview ? formatMb(overview.resource.availableMb) : '—'}</strong>
-          <span className="chip-sub">آزاد</span>
+      <button className="icon-button mobile-menu" onClick={onMenu} aria-label="باز کردن منو"><Menu size={19} /></button>
+      <label className="neo-search">
+        <Search size={15} />
+        <input
+          value={search}
+          onChange={e => onSearch(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') { onNavigate('projects'); } }}
+          placeholder="جستجو در پروژه‌ها، اپ‌ها و ایده‌ها..."
+          aria-label="جستجو"
+        />
+      </label>
+      <div className="neo-topbar-actions">
+        <span className="neo-live-pill">
+          <span className={`neo-dot ${auto?.enabled ? 'online' : 'offline'}`} />
+          {liveLabel}
+          {dist?.workers.online ? ` · ${dist.workers.online} ورکر آنلاین` : ''}
+        </span>
+        <button className="neo-icon-btn" onClick={() => onNavigate('activity')} title="رویدادها و هشدارها" aria-label="رویدادها">
+          <Bell size={16} />
+          {activeAlerts > 0 && <span className="dot" />}
         </button>
-        <button className="chip" onClick={() => onNavigate('network')} title="وضعیت شبکه">
-          <StatusDot tone={proxyTone} />
-          <span className="chip-label">پروکسی</span>
-          <strong>{overview?.network.health?.ok ? `${overview.network.health.latencyMs ?? '—'}ms` : 'قطع'}</strong>
+        <button className="neo-icon-btn" onClick={onToggleTheme} title={theme === 'dark' ? 'تم روشن' : 'تم تیره'} aria-label="تغییر تم">
+          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
-        <button className="chip chip-model" onClick={() => onNavigate('settings')} title="مدل فعال هوش مصنوعی">
-          <span className="model-glyph">DS</span>
-          <span className="chip-label">دیپ‌سیک</span>
-          <strong>V4.1 Flash</strong>
+        <button className="neo-user" onClick={() => onNavigate('settings')} title="تنظیمات حساب">
+          <span className="neo-avatar">{(owner[0] || 'A').toUpperCase()}</span>
+          <b>{owner}</b>
         </button>
       </div>
     </header>
   );
 }
+
+export function LivePulse({ overview }: { overview: Overview | null }) {
+  if (!overview) return null;
+  return (
+    <div className="neo-row neo-small neo-muted">
+      <Cpu size={13} />
+      <span>{overview.autopilot?.label || 'در حال آماده‌سازی'}</span>
+      <span className="neo-dim">· {relativeTime(overview.autopilot?.updatedAt || Date.now())}</span>
+    </div>
+  );
+}
+
+export { Sparkles };

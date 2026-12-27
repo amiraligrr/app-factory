@@ -34,3 +34,9 @@ reports/
 machine-report.json
 docs/*-report.json
 docs/*PUBLISH_REPORT.md
+
+# Local sensitive/deployment notes and reference-only files
+passes.txt
+Pasted image.png
+Neon Persian AppFactory Dashboard.png
+appfactory-dashboard-reference.png

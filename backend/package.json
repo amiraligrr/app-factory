@@ -14,7 +14,7 @@
     "test": "npm run test:unit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:integration": "node --import tsx --test --test-reporter=spec test/integration.test.ts",
-    "test:unit": "node --import tsx --test --test-reporter=spec test/arion-client.test.ts test/build-integration.test.ts test/scoring.test.ts test/resource-manager.test.ts test/network-manager.test.ts test/telegram.test.ts test/research-memory.test.ts test/queue.test.ts test/report.test.ts test/opencode.test.ts",
+    "test:unit": "node --import tsx --test --test-reporter=spec test/arion-client.test.ts test/build-integration.test.ts test/scoring.test.ts test/resource-manager.test.ts test/network-manager.test.ts test/telegram.test.ts test/research-memory.test.ts test/queue.test.ts test/report.test.ts test/opencode.test.ts test/network.test.ts",
     "test:all": "npm run test:unit && npm run test:integration"
   },
   "dependencies": {

@@ -18,10 +18,13 @@ import { KeyAgentService } from './requests/agent.js';
 import { AppUpgradeService } from './apps/upgrader.js';
 import { AutoPilotService } from './autopilot/service.js';
 import { detectSystemProfile, effectiveBuildAgents } from './system/profile.js';
+import { NetworkService } from './network/service.js';
 import { SelfImproveService } from './evolution/service.js';
-import { addBuildEvent, listBuilds, updateBuild } from './db/builds.js';
+import { addBuildEvent, getBuild, listBuilds, updateBuild } from './db/builds.js';
 import { createServer } from './api/server.js';
-import { getSession, listSessions, updateSession } from './db/research.js';
+import { getCandidate, getSession, listSessions, updateSession } from './db/research.js';
+import { getExportedApp } from './build/exports.js';
+import { pricingFromPlan } from './monetization/pricing.js';
 
 async function main(): Promise<void> {
   configStore.load();
@@ -76,6 +79,68 @@ async function main(): Promise<void> {
   const upgrader = new AppUpgradeService(configStore, network, opencode, buildService, queue);
   const autopilot = new AutoPilotService(configStore, research, buildService, resources, queue);
   const evolution = new SelfImproveService(configStore, opencode, research, resources);
+  const networkService = new NetworkService(configStore);
+  bus.on('build:outcome', (payload: { buildId?: string; ok?: boolean; error?: string }) => {
+    try {
+      const buildId = String(payload.buildId || '');
+      if (!buildId) return;
+      const build = getBuild(buildId);
+      if (!build) return;
+      const candidate = getCandidate(build.candidateId);
+      const exp = getExportedApp(buildId);
+      const plan = (build.plan || {}) as Record<string, unknown>;
+      const pricing = pricingFromPlan(plan, Number(candidate?.totalScore || 60), { appName: exp?.appName || String(plan.appName || '') });
+      const project = networkService.upsertProject({
+        id: `prj_${String(build.candidateId).replace(/^cand_/, '')}`,
+        candidateId: build.candidateId, buildId, packageName: exp?.packageName || String(plan.packageName || ''),
+        appName: exp?.appName || String(plan.appName || build.candidateTitle || ''), title: exp?.appName || String(plan.appName || ''),
+        status: payload.ok ? 'qa_passed' : 'needs_repair', stage: payload.ok ? 'ready_for_store' : 'repair', sourceNodeId: 'central',
+        originalIdea: [candidate?.title, candidate?.concept, candidate?.problem].filter(Boolean).join(' — '),
+        improvedIdea: String(plan.solution || candidate?.solution || ''), problem: String(candidate?.problem || ''), solution: String(plan.solution || candidate?.solution || ''),
+        targetAudience: String(candidate?.targetUsers || plan.targetAudience || ''),
+        features: Array.isArray(plan.mvpFeatures) ? plan.mvpFeatures as unknown[] : [], plan,
+        design: { themeId: plan.themeId || '', palette: plan.palette || [], designDNA: plan.designDNA || {}, designDirection: plan.designDirection || '' },
+        monetization: { strategy: pricing.strategy, adSupported: pricing.adSupported, premiumFeatures: pricing.premiumFeatures },
+        pricing, arion: exp?.arion || {}, myket: exp?.store || {}, store: exp?.store || {},
+        screenshots: (exp?.screenshots || []).map((file, index) => ({ index, name: String(file).split(/[\\/]/).pop(), path: file })),
+        workers: ['central'], workspaceRef: build.workspacePath || '',
+        artifactRefs: exp ? [{ kind: 'apk', path: exp.apkPath, bytes: exp.apkBytes, nodeId: 'central' }, { kind: 'icon', path: exp.iconPath, nodeId: 'central' }] : [],
+        metadata: { buildStatus: build.status, buildError: payload.error || '', node: 'central' }, score: Number(candidate?.totalScore || 0), createdAt: build.createdAt,
+      }, { nodeId: 'central', eventMessage: payload.ok ? 'ساخت اپ در مرکز کامل شد و دروازه‌های کیفیت پاس شدند' : `ساخت ناموفق بود: ${String(payload.error || '').slice(0, 160)}` });
+      networkService.addQaReport({
+        projectId: project.id, buildId, workerId: 'central',
+        status: payload.ok && exp?.deviceTested ? 'passed' : 'failed',
+        summary: payload.ok ? (exp?.deviceTested ? 'کامپایل، تست دستگاه، ARION و خروجی فروشگاه تأیید شد' : 'تست دستگاه انجام نشد') : String(payload.error || 'build failed'),
+        checks: [{ id: 'compile', pass: Boolean(payload.ok) }, { id: 'device_test', pass: Boolean(exp?.deviceTested) }, { id: 'expanded_export', pass: Boolean(exp) }],
+        screenshots: (exp?.screenshots || []).map((file, index) => ({ index, name: String(file).split(/[\\/]/).pop(), path: file })),
+      });
+    } catch (err) { logger.debug('build outcome project sync failed', { error: (err as Error).message }); }
+  });
+  bus.on('myket:deploy', (payload: { buildId?: string; stage?: string; status?: string; error?: string }) => {
+    try {
+      const buildId = String(payload.buildId || ''); if (!buildId) return;
+      const project = networkService.listProjects({ limit: 500 }).find(p => p.buildId === buildId);
+      if (!project) return;
+      const myket = { ...project.myket, deployStage: payload.stage || '', status: payload.status || '', deployError: payload.error || '', updatedAt: Date.now() };
+      networkService.upsertProject({ id: project.id, myket, status: payload.status === 'failed' ? 'needs_repair' : project.status, stage: payload.stage || project.stage }, { nodeId: 'central', eventMessage: `انتشار مایکت: ${payload.stage || ''}${payload.error ? ` — ${String(payload.error).slice(0, 140)}` : ''}` });
+    } catch { /* best effort */ }
+  });
+  bus.on('myket:deployed', (payload: { buildId?: string; packageName?: string; status?: string; published?: boolean; message?: string; appUrl?: string }) => {
+    try {
+      const buildId = String(payload.buildId || ''); if (!buildId) return;
+      const project = networkService.listProjects({ limit: 500 }).find(p => p.buildId === buildId || (payload.packageName && p.packageName === payload.packageName));
+      if (!project) return;
+      const status = payload.published ? 'published' : payload.status === 'in_review' ? 'under_review' : payload.status || project.status;
+      const myket = { ...project.myket, status: payload.status || '', published: Boolean(payload.published), myketUrl: payload.appUrl || project.myket.myketUrl || '', message: payload.message || '', updatedAt: Date.now() };
+      networkService.upsertProject({ id: project.id, myket, status, stage: payload.status || 'store', metadata: { publishedConfirmed: Boolean(payload.published) } }, { nodeId: 'central', eventMessage: payload.published ? 'انتشار در مایکت تأیید شد' : `وضعیت مایکت: ${payload.status || ''}` });
+    } catch { /* best effort */ }
+  });
+  try {
+    const migration = networkService.migrateLegacyData();
+    logger.info('central network data reconciled', migration);
+  } catch (err) {
+    logger.warn('legacy central migration failed', { error: (err as Error).message });
+  }
   bus.on('build:outcome', (payload: { appName?: string; ok?: boolean; error?: string }) => {
     evolution.observeBuildOutcome({ appName: String(payload.appName || 'اپ'), ok: Boolean(payload.ok), error: payload.error });
   });
@@ -89,7 +154,7 @@ async function main(): Promise<void> {
   network.on('up', health => bus.emit('network', { status: 'up', health }));
   network.on('down', health => bus.emit('network', { status: 'down', health }));
 
-  const app = await createServer({ configStore, resources, network, opencode, research, telegram, queue, browser, builds: buildService, arion, myket, myketDeploy, autopilot, evolution, requests: secretRequests, keyAgent, upgrader });
+  const app = await createServer({ configStore, resources, network, opencode, research, telegram, queue, browser, builds: buildService, arion, myket, myketDeploy, autopilot, evolution, requests: secretRequests, keyAgent, upgrader, networkService });
 
   try {
     await app.listen({ port: config.server.port, host: config.server.host });
@@ -118,6 +183,7 @@ async function main(): Promise<void> {
   myketDeploy.start();
   keyAgent.start();
   upgrader.start();
+  networkService.start();
   if (config.telegram.enabled) {
     try { await telegram.start(); } catch (err) { logger.error('telegram start failed', { error: (err as Error).message }); }
   }
@@ -199,6 +265,7 @@ async function main(): Promise<void> {
     myketDeploy.stop();
     keyAgent.stop();
     upgrader.stop();
+    networkService.stop();
     try { await app.close(); } catch { /* ignore */ }
     try { await browser.stop(); } catch { /* ignore */ }
     try { await research.stop(); } catch { /* keep whatever session existed */ }

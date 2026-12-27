@@ -4,7 +4,7 @@ import {
   FileCheck2, FolderOpen, KeyRound, Loader2, Lock, PlayCircle, RefreshCw, Save,
   Settings2, ShieldCheck, Sparkles, Terminal, TestTube2, Wrench,
 } from 'lucide-react';
-import type { AppConfig, ArionStatus, ArionTestResult, DiagnosticCheck, Diagnostics } from '../lib/types';
+import type { AppConfig, ArionStatus, ArionTestResult, DiagnosticCheck, Diagnostics, PageKey } from '../lib/types';
 import { api } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { usePolling } from '../lib/hooks';
@@ -14,7 +14,7 @@ import { Badge, GlassCard, SectionHeader, Spinner } from '../components/ui';
 interface ConfigPayload { config: AppConfig; paths: { configDir: string; dataDir: string } }
 interface BackupEntry { file: string; bytes: number; modifiedAt: number }
 
-export default function SettingsPage({ onOpenWizard, refreshOverview }: { onOpenWizard: () => void; refreshOverview: () => void }) {
+export default function SettingsPage({ onOpenWizard, refreshOverview, onNavigate }: { onOpenWizard: () => void; refreshOverview: () => void; onNavigate?: (page: PageKey) => void }) {
   const toast = useToast();
   const { data, error, loading, refresh } = usePolling<ConfigPayload>(() => api.get('/config'), 60_000);
   const { data: backupsData, refresh: refreshBackups } = usePolling<{ backups: BackupEntry[] }>(() => api.get('/backups'), 30_000);
@@ -158,6 +158,20 @@ export default function SettingsPage({ onOpenWizard, refreshOverview }: { onOpen
         </div>
       </div>
 
+      {onNavigate && (
+        <GlassCard className="settings-card">
+          <SectionHeader eyebrow="ابزارهای پیشرفته" title="دسترسی سریع به بخش‌های قدیمی و تخصصی" />
+          <div className="neo-row" style={{ marginTop: 8 }}>
+            {([
+              ['builds', 'کارگاه ساخت محلی'], ['evolution', 'تکامل خودکار'], ['requests', 'کلیدها و درخواست‌ها'],
+              ['telegram', 'ربات تلگرام'], ['network', 'شبکه و پروکسی'], ['resources', 'منابع و حافظه'],
+              ['history', 'تاریخچهٔ پژوهش'], ['apps', 'اپ‌های من'],
+            ] as Array<[PageKey, string]>).map(([key, label]) => (
+              <button key={key} className="neo-btn sm" onClick={() => onNavigate(key)}>{label}</button>
+            ))}
+          </div>
+        </GlassCard>
+      )}
       <div className="settings-grid">
         <GlassCard className="settings-card">
           <SectionHeader eyebrow="اتصال هوش مصنوعی" title="OpenCode Go" action={<Badge tone={data.config.opencode.hasPassword ? 'ok' : 'neutral'}>{data.config.opencode.autoDiscover ? 'کشف خودکار' : 'دستی'}</Badge>} />

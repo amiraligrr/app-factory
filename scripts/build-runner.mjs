@@ -42,7 +42,7 @@ const GENYMOTION_DIR = process.env.APPFACTORY_GENYMOTION_DIR || [
 const GMTOOL = path.join(GENYMOTION_DIR, IS_WIN ? 'gmtool.exe' : 'gmtool');
 const GENYMOTION_SERIAL = process.env.APPFACTORY_GENYMOTION_SERIAL || '127.0.0.1:6555';
 const GENYMOTION_DEVICE = process.env.APPFACTORY_GENYMOTION_DEVICE || 'Genymotion Phone';
-const RUNTIME = path.join(HOME, '.config', 'appfactory', 'runtime.json');
+const RUNTIME = process.env.APPFACTORY_RUNTIME_FILE || path.join(HOME, '.config', 'appfactory', 'runtime.json');
 const PROXY_HOST = process.env.APPFACTORY_PROXY_HOST || '127.0.0.1';
 const PROXY_PORT = process.env.APPFACTORY_PROXY_PORT || '8081';
 const TIMEOUT_MS = Number(process.env.APPFACTORY_BUILD_TIMEOUT_MS || 20 * 60 * 1000);
@@ -90,6 +90,7 @@ function log(message, extra = {}) {
   console.log(JSON.stringify({ ts: new Date().toISOString(), service: 'build-runner', message, ...extra }));
 }
 function token() {
+  if (process.env.APPFACTORY_RUNTIME_TOKEN) return process.env.APPFACTORY_RUNTIME_TOKEN;
   try { return JSON.parse(fs.readFileSync(RUNTIME, 'utf8')).token || ''; } catch { return ''; }
 }
 function authorized(req) {
@@ -372,7 +373,7 @@ async function ensureEmulator() {
 function cropForStore(source, target) {
   try {
     execFileSync(PYTHON, ['-c', `
-from PIL import Image
+from PIL import Image, ImageStat
 import sys
 im=Image.open(sys.argv[1]).convert('RGB')
 w,h=im.size
@@ -388,13 +389,20 @@ elif w/h > target_ratio:
     im=im.crop((0,0,w,th))
 if im.size != (1080,1920):
     im=im.resize((1080,1920), Image.LANCZOS)
+# Reject blank/loading/flat screens: require real visual variance and enough colors.
+gray=im.convert('L')
+std=ImageStat.Stat(gray).stddev[0]
+colors=im.resize((96,96)).getcolors(96*96) or []
+if std < 6 or len(colors) < 24:
+    print('BLANK_SCREEN', round(std,2), len(colors))
+    sys.exit(2)
 im.save(sys.argv[2],'PNG',optimize=True)
 print(im.size)
 `, source, target], { encoding: 'utf8', timeout: 30_000 });
     return true;
   } catch (err) {
-    log('crop failed', { error: err.message });
-    try { fs.copyFileSync(source, target); return true; } catch { return false; }
+    log('screenshot validation failed', { error: String(err?.message || err).slice(-240) });
+    return false;
   }
 }
 function capture(serial, target) {
@@ -643,24 +651,20 @@ function scorePrimaryLabel(label) {
 async function captureFlow(serial, shotsDir, prefix, seen, packageName, activity, maxShots = 10, overlapSink = []) {
   const shots = [];
   const interactions = { primaryTapped: false, primaryChanged: false, onboardingCompleted: false };
-  // First frame: app intro/loading (AppIntro shows ARION branding for ~2s).
-  const intro = await captureScreen(serial, shotsDir, `${prefix}00-intro.png`, seen, packageName);
-  if (intro) shots.push(intro);
-  await wait(2200);
+  // Never capture splash/loading screens. Wait until AppIntro finishes and the product is visible.
+  await wait(2400);
   try {
     const xml = dumpUi(serial);
     if (/isn't responding|Wait|Close app|responding/i.test(xml) && !focusedWindow(serial).includes(packageName)) {
       await wait(800);
     }
   } catch { /* optional */ }
-  // First-run onboarding: capture it as an important store shot, then complete it.
+  // Complete first-run onboarding without using onboarding frames as store screenshots.
   let snap = uiSnapshot(serial);
-  const onboarding = snap.targets.some(n => /^(رد کردن|بعدی|شروع کنیم|Skip|Next)$/.test(n.label))
+  const onboarding = snap.targets.some(n => /^(رد کردن|بعدی|شروع کنیم|Skip|Next|Get started)$/.test(n.label))
     && (snap.labels.some(l => /از\s*[۰-۹0-9]+\s*از/.test(l)) || snap.targets.some(n => /رد کردن/.test(n.label)));
   if (onboarding) {
-    const onb = await captureScreen(serial, shotsDir, `${prefix}01-onboarding.png`, seen, packageName);
-    if (onb) { shots.push(onb); collectOverlaps(serial, overlapSink); }
-    for (let step = 0; step < 6 && shots.length < maxShots; step++) {
+    for (let step = 0; step < 6; step++) {
       const current = uiSnapshot(serial);
       const action = current.targets.find(n => /^(بعدی|شروع کنیم|Skip|Next|Get started|رد کردن)$/.test(n.label))
         || current.targets.find(n => /(بعدی|شروع کنیم|رد کردن)/.test(n.label) && n.label.length < 30);
@@ -670,16 +674,11 @@ async function captureFlow(serial, shotsDir, prefix, seen, packageName, activity
       await tapNode(serial, action);
       await wait(wasFinish ? 1000 : 650);
       if (wasFinish || wasSkip) { interactions.onboardingCompleted = true; break; }
-      if (step === 0 && shots.length < maxShots) {
-        // A second onboarding step adds useful context to store screenshots.
-        const second = await captureScreen(serial, shotsDir, `${prefix}01-onboarding-step2.png`, seen, packageName);
-        if (second) { shots.push(second); collectOverlaps(serial, overlapSink); }
-      }
     }
     await wait(900);
   }
   await ensureForeground(serial, packageName, activity, { tries: 4 });
-  const home = await captureScreen(serial, shotsDir, `${prefix}02-home.png`, seen, packageName);
+  const home = await captureScreen(serial, shotsDir, `${prefix}01-home.png`, seen, packageName);
   if (home) { shots.push(home); collectOverlaps(serial, overlapSink); }
   const secondaryPattern = /(تنظیمات|گزارش|تاریخچه|آمار|پروفایل|بیشتر|درباره|Options|Settings|Reports|History|Profile)/i;
   let nodes = uiNodes(serial);
@@ -691,7 +690,7 @@ async function captureFlow(serial, shotsDir, prefix, seen, packageName, activity
     interactions.primaryTapped = true;
     await tapNode(serial, primary);
     await wait(1900);
-    const editor = await captureScreen(serial, shotsDir, `${prefix}03-action.png`, seen, packageName);
+    const editor = await captureScreen(serial, shotsDir, `${prefix}02-action.png`, seen, packageName);
     if (editor) { shots.push(editor); collectOverlaps(serial, overlapSink); interactions.primaryChanged = true; break; }
     await wait(900);
   }
@@ -706,7 +705,7 @@ async function captureFlow(serial, shotsDir, prefix, seen, packageName, activity
       if (shots.length >= maxShots) break;
       await tapNode(serial, secondary);
       await wait(2000);
-      const detail = await captureScreen(serial, shotsDir, `${prefix}04-section.png`, seen, packageName);
+      const detail = await captureScreen(serial, shotsDir, `${prefix}03-section.png`, seen, packageName);
       if (detail) { shots.push(detail); collectOverlaps(serial, overlapSink); break; }
     }
   }

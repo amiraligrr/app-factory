@@ -1,4 +1,8 @@
-export type PageKey = 'overview' | 'hunter' | 'history' | 'opportunities' | 'builds' | 'apps' | 'evolution' | 'requests' | 'telegram' | 'network' | 'resources' | 'settings';
+export type PageKey =
+  | 'overview' | 'projects' | 'ideas' | 'research' | 'workers' | 'tasks' | 'pipeline'
+  | 'applications' | 'monetization' | 'myket' | 'arion' | 'analytics' | 'activity' | 'settings'
+  | 'hunter' | 'history' | 'opportunities' | 'builds' | 'apps' | 'evolution' | 'requests'
+  | 'telegram' | 'network' | 'resources';
 
 export interface ResourceSnapshot {
   timestamp: number;
@@ -211,6 +215,7 @@ export interface AppConfig {
   evolution?: { enabled: boolean; intervalHours: number; researchTrends: boolean };
   myket?: { enabled: boolean; baseUrl: string; deployArm: boolean; autoSubmitForReview: boolean; autoSyncProducts: boolean; hasPanelCredentials?: boolean; panelUsername?: string };
   ui: { theme: string; reduceMotion: boolean };
+  distributed?: { enabled: boolean; autoSchedule: boolean; leaseMs: number; heartbeatTimeoutMs: number; safetyMarginPercent: number; enrollmentTokenTtlHours: number };
 }
 
 export interface ArionTestResult {
@@ -274,6 +279,7 @@ export interface Overview {
   requests?: { total: number; pending: number; answered: number; skipped: number };
   evolution?: { enabled: boolean; version: number; updatedAt: string | null; summary: string; running: boolean; lastError: string | null };
   system?: SystemProfile;
+  distributed?: DistributedOverview;
   setup: { setupComplete: boolean; setupStep: number; installedAt: number; ownerName: string; paused?: boolean };
 }
 
@@ -453,4 +459,69 @@ export interface SecretRequest {
   id: string; createdAt: number; updatedAt: number; provider: string; title: string; reason: string;
   appName: string; packageName: string; buildId?: string; status: 'pending' | 'answered' | 'skipped';
   fields: RequestField[]; preview?: Record<string, string>; answeredAt?: number; answerNote?: string;
+}
+
+
+export interface WorkerRecord {
+  id: string; name: string; hostname: string; platform: string; osName: string; osVersion: string; arch: string; agentVersion: string;
+  tokenPrefix: string; status: string; roles: string[];
+  hardware: Record<string, unknown>; telemetry: Record<string, unknown>; capacity: Record<string, unknown>;
+  maxOpencode: number; testedMaxOpencode: number; activeOpencode: number; currentRole: string;
+  currentTasks: Array<{ id: string; role: string; title: string; status: string; progress: number; projectId: string }>;
+  error: string; registeredAt: number; lastHeartbeat: number | null; revokedAt: number | null; updatedAt: number; online: boolean;
+}
+
+export interface ProjectRecord {
+  id: string; candidateId: string; buildId: string; packageName: string; appName: string; title: string; status: string; stage: string;
+  sourceNodeId: string; originalIdea: string; improvedIdea: string; problem: string; solution: string; targetAudience: string;
+  features: string[]; design: Record<string, unknown>; plan: Record<string, unknown>; monetization: Record<string, unknown>;
+  pricing: Record<string, unknown>; arion: Record<string, unknown>; myket: Record<string, unknown>; qa: Record<string, unknown>;
+  store: Record<string, unknown>; screenshots: Array<Record<string, unknown>>; workers: string[]; workspaceRef: string;
+  artifactRefs: Array<Record<string, unknown>>; metadata: Record<string, unknown>; score: number; version: number;
+  createdAt: number; updatedAt: number; syncedAt: number | null;
+}
+
+export interface ProjectEvent { id: number; ts: number; type: string; stage: string; message: string; data: Record<string, unknown>; nodeId: string; }
+export interface QaReport { id: string; buildId: string; workerId: string; status: string; summary: string; checks: Array<Record<string, unknown>>; screenshots: Array<Record<string, unknown>>; createdAt: number; }
+export interface ProjectDetail extends ProjectRecord { events: ProjectEvent[]; tasks: NetworkTask[]; qaReports: QaReport[]; }
+
+export interface NetworkTask {
+  id: string; projectId: string; role: string; title: string; prompt: string; payload: Record<string, unknown>;
+  requiredRoles: string[]; resourceClass: 'light' | 'medium' | 'heavy'; priority: number; status: string; workerId: string;
+  leaseUntil: number | null; claimedAt: number | null; startedAt: number | null; finishedAt: number | null; progress: number;
+  result: Record<string, unknown>; error: string; attempts: number; maxAttempts: number; dependsOn: string[];
+  idempotencyKey: string | null; source: string; createdAt: number; updatedAt: number; projectName?: string; workerName?: string;
+  project?: ProjectRecord | null;
+}
+
+export interface ActivityItem {
+  id: string; ts: number; kind: string; type: string; title: string; detail: string; projectId: string; projectName: string; nodeId: string; severity: string;
+}
+
+export interface DistributedOverview {
+  projects: {
+    total: number; apps: number; developing: number; published: number; underReview: number; totalIdeas: number; activeResearch: number;
+    byStatus: Record<string, number>; priced: number; avgPriceToman: number; revenuePotentialToman: number; needsRepair: number; failedPublications: number;
+  };
+  workers: {
+    total: number; online: number; offline: number; revoked: number; totalRamMb: number; availableRamMb: number; avgCpuPercent: number;
+    opencodeRssMb: number; activeTasks: number; maxOpenCode: number; capacityAgents: number; ramUsagePercent: number;
+  };
+  tasks: { total: number; queued: number; running: number; done: number; failed: number; byStatus: Record<string, number>; byRole: Array<{ role: string; status: string; count: number }> };
+  recentProjects: ProjectRecord[];
+  recentActivity: ActivityItem[];
+  pipeline: Array<{ key: string; label: string; count: number }>;
+  system?: SystemProfile;
+  generatedAt: number;
+}
+
+export interface AnalyticsPayload {
+  projects: DistributedOverview['projects'];
+  workers: DistributedOverview['workers'];
+  tasks: DistributedOverview['tasks'];
+  timeline: Array<{ date: string; created: number; completed: number }>;
+  categories: Array<{ category: string; count: number }>;
+  pricing: Array<{ price: number; count: number }>;
+  roleLoad: Array<{ role: string; status: string; count: number }>;
+  generatedAt: number;
 }
