@@ -1,26 +1,16 @@
-MIT License
+PROPRIETARY SOFTWARE LICENSE
 
-Copyright (c) 2026 Amiraligrr
+Copyright (c) 2026 Amiraligrr (Amirali Granmayeh). All rights reserved.
 
 Project: AppFactory AI — Autonomous Android App Factory
-Owner: Amiraligrr (https://github.com/amiraligrr)
-ARION: Amiraligrr Resource & Intelligence Operations Network
 Repository: https://github.com/amiraligrr/app-factory
+Owner: Amiraligrr (https://github.com/amiraligrr)
+Ecosystem: ARION — Amiraligrr Resource & Infrastructure Operations Network
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This repository, including AppFactory and its associated pipelines, agents, prompts, configurations, documentation, designs, branding, assets, and source code, is the exclusive proprietary property of Amiraligrr (Amirali Granmayeh).
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Permission is NOT granted to copy, modify, distribute, sublicense, resell, publish, or use this software or its architecture, in whole or in part, for commercial or public projects without explicit prior written consent from the owner, Amiraligrr.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Unauthorized access, use, copying, reproduction, modification, or distribution of this software or any part of it is strictly prohibited and may be subject to legal action.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE OWNER OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
