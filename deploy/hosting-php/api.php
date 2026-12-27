@@ -359,7 +359,7 @@ try {
     if ($method === 'POST' && $route === '/pricing/estimate') {
         $b = read_json_body(); json_out(['pricing' => pricing_plan(['appName' => $b['appName'] ?? '', 'category' => $b['category'] ?? 'utility', 'mvpFeatures' => is_array($b['features'] ?? null) ? $b['features'] : [], 'monetization' => !empty($b['hasIap']), 'premiumFeatures' => []], (int) ($b['score'] ?? 60))]);
     }
-    if ($method === 'GET' && $route === '/config') json_out(['config' => get_config(), 'paths' => ['configDir' => '/hosted/php', 'dataDir' => 'MySQL: amirali8_appfa']]);
+    if ($method === 'GET' && $route === '/config') json_out(['config' => get_config(), 'paths' => ['configDir' => '/hosted/php', 'dataDir' => 'MySQL central database']]);
     if ($method === 'PUT' && $route === '/config') {
         $b = read_json_body(); $patch = [];
         foreach (['opencode', 'telegram', 'network', 'resources', 'research', 'autopilot', 'evolution', 'arion', 'myket', 'ui', 'app', 'distributed', 'build'] as $k) if (isset($b[$k]) && is_array($b[$k])) $patch[$k] = $b[$k];
