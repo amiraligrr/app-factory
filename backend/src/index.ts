@@ -19,6 +19,7 @@ import { AppUpgradeService } from './apps/upgrader.js';
 import { AutoPilotService } from './autopilot/service.js';
 import { detectSystemProfile, effectiveBuildAgents } from './system/profile.js';
 import { NetworkService } from './network/service.js';
+import { CentralSyncService } from './network/central-sync.js';
 import { SelfImproveService } from './evolution/service.js';
 import { addBuildEvent, getBuild, listBuilds, updateBuild } from './db/builds.js';
 import { createServer } from './api/server.js';
@@ -80,6 +81,7 @@ async function main(): Promise<void> {
   const autopilot = new AutoPilotService(configStore, research, buildService, resources, queue);
   const evolution = new SelfImproveService(configStore, opencode, research, resources);
   const networkService = new NetworkService(configStore);
+  const centralSync = new CentralSyncService(networkService);
   bus.on('build:outcome', (payload: { buildId?: string; ok?: boolean; error?: string }) => {
     try {
       const buildId = String(payload.buildId || '');
@@ -154,7 +156,7 @@ async function main(): Promise<void> {
   network.on('up', health => bus.emit('network', { status: 'up', health }));
   network.on('down', health => bus.emit('network', { status: 'down', health }));
 
-  const app = await createServer({ configStore, resources, network, opencode, research, telegram, queue, browser, builds: buildService, arion, myket, myketDeploy, autopilot, evolution, requests: secretRequests, keyAgent, upgrader, networkService });
+  const app = await createServer({ configStore, resources, network, opencode, research, telegram, queue, browser, builds: buildService, arion, myket, myketDeploy, autopilot, evolution, requests: secretRequests, keyAgent, upgrader, networkService, centralSync });
 
   try {
     await app.listen({ port: config.server.port, host: config.server.host });
@@ -184,6 +186,7 @@ async function main(): Promise<void> {
   keyAgent.start();
   upgrader.start();
   networkService.start();
+  centralSync.start();
   if (config.telegram.enabled) {
     try { await telegram.start(); } catch (err) { logger.error('telegram start failed', { error: (err as Error).message }); }
   }
@@ -266,6 +269,7 @@ async function main(): Promise<void> {
     keyAgent.stop();
     upgrader.stop();
     networkService.stop();
+    centralSync.stop();
     try { await app.close(); } catch { /* ignore */ }
     try { await browser.stop(); } catch { /* ignore */ }
     try { await research.stop(); } catch { /* keep whatever session existed */ }

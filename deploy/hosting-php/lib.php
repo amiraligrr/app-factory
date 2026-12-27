@@ -174,7 +174,8 @@ function init_db(PDO $db): void {
         "CREATE TABLE IF NOT EXISTS af_project_events (
             id BIGINT AUTO_INCREMENT PRIMARY KEY, project_id VARCHAR(80) NOT NULL, ts BIGINT NOT NULL,
             type VARCHAR(60) NOT NULL DEFAULT 'info', stage VARCHAR(80) NOT NULL DEFAULT '', message VARCHAR(1200) NOT NULL DEFAULT '',
-            data_json LONGTEXT NOT NULL, node_id VARCHAR(100) NOT NULL DEFAULT 'central', KEY idx_pe (project_id, id)
+            data_json LONGTEXT NOT NULL, node_id VARCHAR(100) NOT NULL DEFAULT 'central', external_key VARCHAR(160) NULL,
+            KEY idx_pe (project_id, id), UNIQUE KEY idx_pe_ext (external_key)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS af_qa_reports (
             id VARCHAR(80) PRIMARY KEY, project_id VARCHAR(80) NOT NULL DEFAULT '', build_id VARCHAR(100) NOT NULL DEFAULT '',
@@ -206,6 +207,13 @@ function init_db(PDO $db): void {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
     foreach ($tables as $sql) $db->exec($sql);
+    try {
+        $cols = $db->query('SHOW COLUMNS FROM af_project_events')->fetchAll();
+        $names = array_column($cols, 'Field');
+        if (!in_array('external_key', $names, true)) {
+            $db->exec('ALTER TABLE af_project_events ADD COLUMN external_key VARCHAR(160) NULL, ADD UNIQUE KEY idx_pe_ext (external_key)');
+        }
+    } catch (Throwable $e) { /* ignore */ }
     $st = $db->prepare('SELECT v FROM af_meta WHERE k=?'); $st->execute(['config_json']);
     if (!$st->fetch()) $db->prepare('INSERT INTO af_meta(k,v) VALUES(?,?)')->execute(['config_json', jenc(default_config())]);
 }
@@ -782,7 +790,7 @@ function schedule_backlog(array $cfg): int {
         else { $q = $db->prepare("SELECT COUNT(*) c FROM af_network_tasks WHERE project_id=? AND status IN ('queued','claimed','running')"); $q->execute([$projectId]); }
         return $q->fetch()['c'];
     })();
-    $rows = $db->query("SELECT * FROM af_projects WHERE source_node_id <> 'central' AND status IN ('idea','validated','planned','needs_repair') ORDER BY updated_at DESC LIMIT 20")->fetchAll();
+    $rows = $db->query("SELECT * FROM af_projects WHERE source_node_id = 'network' AND status IN ('idea','validated','planned','needs_repair') ORDER BY updated_at DESC LIMIT 20")->fetchAll();
     foreach ($rows as $row) {
         $p = map_project($row);
         if ($p['status'] === 'idea' && !$activeQueue($p['id'], 'idea_validation')) {
@@ -819,7 +827,7 @@ function schedule_backlog(array $cfg): int {
     $st = $db->prepare("SELECT c.* FROM af_candidates c WHERE c.total_score >= ? AND c.status IN ('approved','new') AND NOT EXISTS (SELECT 1 FROM af_projects p WHERE p.candidate_id=c.id) ORDER BY c.total_score DESC, c.created_at DESC LIMIT 8");
     $st->execute([$minScore]);
     $cands = $st->fetchAll();
-    $activeNet = (int) $db->query("SELECT COUNT(*) c FROM af_projects WHERE source_node_id <> 'central' AND status NOT IN ('published','rejected','cancelled','failed')")->fetch()['c'];
+    $activeNet = (int) $db->query("SELECT COUNT(*) c FROM af_projects WHERE source_node_id = 'network' AND status NOT IN ('published','rejected','cancelled','failed')")->fetch()['c'];
     $demand = max(1, $online * 2);
     foreach (array_slice($cands, 0, max(0, $demand - $activeNet)) as $cand) {
         $title = trim((string) $cand['title']); if ($title === '') continue;
@@ -1020,4 +1028,101 @@ function concise_name(string $raw): string {
     if (count($words) > 3) $value = implode(' ', array_slice($words, 0, 3));
     if (mb_strlen($value) > 24) $value = mb_substr($value, 0, 24);
     return $value ?: 'اپ تازه';
+}
+
+
+// ---------- local Node.js central ingest (push results to shared PHP panel) ----------
+function ingest_from_node(array $payload): array {
+    $db = pdo();
+    $now = now_ms();
+    $counts = ['projects' => 0, 'candidates' => 0, 'sessions' => 0, 'tasks' => 0, 'workers' => 0, 'events' => 0, 'qaReports' => 0];
+    if (is_array($payload['sessions'] ?? null)) {
+        foreach (array_slice($payload['sessions'], 0, 300) as $s) {
+            $id = trim((string) ($s['id'] ?? '')); if ($id === '') continue;
+            $db->prepare('INSERT INTO af_sessions(id,title,query,status,phase,summary,counters_json,source_node_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE title=VALUES(title),query=VALUES(query),status=VALUES(status),phase=VALUES(phase),summary=VALUES(summary),counters_json=VALUES(counters_json),updated_at=VALUES(updated_at)')
+               ->execute([$id, mb_substr((string) ($s['title'] ?? 'Research'), 0, 240), (string) ($s['query'] ?? ''), (string) ($s['status'] ?? 'completed'), (string) ($s['phase'] ?? 'completed'), mb_substr((string) ($s['summary'] ?? ''), 0, 4000), jenc($s['counters'] ?? []), 'local-node', (int) ($s['createdAt'] ?? $now), (int) ($s['updatedAt'] ?? $now)]);
+            $counts['sessions']++;
+        }
+    }
+    if (is_array($payload['candidates'] ?? null)) {
+        foreach (array_slice($payload['candidates'], 0, 1000) as $c) {
+            $id = trim((string) ($c['id'] ?? '')); $title = trim((string) ($c['title'] ?? '')); if ($id === '' || $title === '') continue;
+            $sessionId = trim((string) ($c['sessionId'] ?? ''));
+            if ($sessionId === '') { $sessionId = 'ses_local_sync'; $db->prepare('INSERT IGNORE INTO af_sessions(id,title,query,status,phase,summary,counters_json,source_node_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')->execute([$sessionId, 'Local node research', '', 'completed', 'completed', '', '{}', 'local-node', $now, $now]); }
+            $db->prepare('INSERT INTO af_candidates(id,session_id,title,normalized,concept,problem,target_users,solution,gaps,differentiators,complexity,monetization_json,score_json,total_score,confidence,evidence_json,status,source_node_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE title=VALUES(title),normalized=VALUES(normalized),concept=VALUES(concept),problem=VALUES(problem),target_users=VALUES(target_users),solution=VALUES(solution),gaps=VALUES(gaps),differentiators=VALUES(differentiators),complexity=VALUES(complexity),monetization_json=VALUES(monetization_json),score_json=VALUES(score_json),total_score=VALUES(total_score),confidence=VALUES(confidence),evidence_json=VALUES(evidence_json),status=VALUES(status),updated_at=VALUES(updated_at),source_node_id=VALUES(source_node_id)')
+               ->execute([$id, $sessionId, mb_substr($title, 0, 240), mb_substr((string) ($c['normalized'] ?? mb_strtolower($title)), 0, 240), (string) ($c['concept'] ?? ''), (string) ($c['problem'] ?? ''), (string) ($c['targetUsers'] ?? ''), (string) ($c['solution'] ?? ''), (string) ($c['gaps'] ?? ''), (string) ($c['differentiators'] ?? ''), (string) ($c['complexity'] ?? 'MEDIUM'), jenc($c['monetization'] ?? []), jenc($c['score'] ?? []), max(0, min(100, (int) ($c['totalScore'] ?? 0))), (string) ($c['confidence'] ?? 'medium'), jenc($c['evidence'] ?? []), (string) ($c['status'] ?? 'new'), 'local-node', (int) ($c['createdAt'] ?? $now), (int) ($c['updatedAt'] ?? $now)]);
+            $counts['candidates']++;
+        }
+    }
+    if (is_array($payload['projects'] ?? null)) {
+        foreach (array_slice($payload['projects'], 0, 500) as $p) {
+            if (!is_array($p)) continue;
+            $p['sourceNodeId'] = !empty($p['sourceNodeId']) ? $p['sourceNodeId'] : 'central';
+            $existing = null;
+            if (!empty($p['id'])) { $q = $db->prepare('SELECT id FROM af_projects WHERE id=?'); $q->execute([(string) $p['id']]); $existing = $q->fetch(); }
+            if (!$existing && !empty($p['buildId'])) { $q = $db->prepare('SELECT id FROM af_projects WHERE build_id=?'); $q->execute([(string) $p['buildId']]); $existing = $q->fetch(); }
+            if (!$existing && !empty($p['packageName'])) { $q = $db->prepare('SELECT id FROM af_projects WHERE package_name=?'); $q->execute([(string) $p['packageName']]); $existing = $q->fetch(); }
+            if ($existing) $p['id'] = $existing['id'];
+            upsert_project($p, ['nodeId' => 'local-node', 'eventMessage' => null]);
+            $counts['projects']++;
+        }
+    }
+    if (is_array($payload['tasks'] ?? null)) {
+        foreach (array_slice($payload['tasks'], 0, 500) as $t) {
+            if (!is_array($t)) continue;
+            $id = trim((string) ($t['id'] ?? '')); if ($id === '') continue;
+            $exists = $db->prepare('SELECT id FROM af_network_tasks WHERE id=?'); $exists->execute([$id]);
+            if ($exists->fetch()) {
+                $db->prepare('UPDATE af_network_tasks SET status=?, progress=?, worker_id=?, error=?, result_json=?, updated_at=? WHERE id=?')
+                   ->execute([substr((string) ($t['status'] ?? 'queued'), 0, 24), (int) ($t['progress'] ?? 0), substr((string) ($t['workerId'] ?? ''), 0, 80), substr((string) ($t['error'] ?? ''), 0, 900), jenc($t['result'] ?? []), now_ms(), $id]);
+            } else {
+                $db->prepare("INSERT INTO af_network_tasks(id,project_id,role,title,prompt,payload_json,required_roles_json,resource_class,priority,status,worker_id,progress,result_json,error,attempts,max_attempts,depends_on_json,idempotency_key,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                   ->execute([$id, substr((string) ($t['projectId'] ?? ''), 0, 80), substr((string) ($t['role'] ?? 'maintenance'), 0, 60), mb_substr((string) ($t['title'] ?? ''), 0, 240), (string) ($t['prompt'] ?? ''), jenc($t['payload'] ?? []), jenc($t['requiredRoles'] ?? []), (string) ($t['resourceClass'] ?? 'light'), (int) ($t['priority'] ?? 50), substr((string) ($t['status'] ?? 'queued'), 0, 24), substr((string) ($t['workerId'] ?? ''), 0, 80), (int) ($t['progress'] ?? 0), jenc($t['result'] ?? []), substr((string) ($t['error'] ?? ''), 0, 900), (int) ($t['attempts'] ?? 0), (int) ($t['maxAttempts'] ?? 2), jenc($t['dependsOn'] ?? []), isset($t['idempotencyKey']) ? substr((string) $t['idempotencyKey'], 0, 190) : null, (string) ($t['source'] ?? 'local-node'), (int) ($t['createdAt'] ?? now_ms()), (int) ($t['updatedAt'] ?? now_ms())]);
+            }
+            $counts['tasks']++;
+        }
+        // Also ingest artifacts metadata if local projects have none? skipped
+    }
+    if (is_array($payload['workers'] ?? null)) {
+        foreach (array_slice($payload['workers'], 0, 200) as $w) {
+            if (!is_array($w)) continue;
+            $id = trim((string) ($w['id'] ?? '')); if ($id === '') continue;
+            $exists = $db->prepare('SELECT id FROM af_workers WHERE id=?'); $exists->execute([$id]);
+            $nowT = now_ms();
+            $hardware = is_array($w['hardware'] ?? null) ? $w['hardware'] : [];
+            $telemetry = is_array($w['telemetry'] ?? null) ? $w['telemetry'] : [];
+            $capacity = is_array($w['capacity'] ?? null) ? $w['capacity'] : [];
+            $dummyHash = hash('sha256', 'synced-local-node:' . $id);
+            if ($exists->fetch()) {
+                $db->prepare('UPDATE af_workers SET name=?, hostname=?, platform=?, os_name=?, os_version=?, arch=?, agent_version=?, status=?, roles_json=?, hardware_json=?, telemetry_json=?, capacity_json=?, max_opencode=?, tested_max_opencode=?, active_opencode=?, active_role=?, error=?, last_heartbeat=?, updated_at=?, revoked_at=? WHERE id=?')
+                   ->execute([mb_substr((string) ($w['name'] ?? $id), 0, 100), substr((string) ($w['hostname'] ?? ''), 0, 120), substr((string) ($w['platform'] ?? ''), 0, 40), substr((string) ($w['osName'] ?? ''), 0, 80), substr((string) ($w['osVersion'] ?? ''), 0, 120), substr((string) ($w['arch'] ?? ''), 0, 40), substr((string) ($w['agentVersion'] ?? ''), 0, 40), substr((string) ($w['status'] ?? 'offline'), 0, 30), jenc($w['roles'] ?? ALL_ROLES), jenc($hardware), jenc($telemetry), jenc($capacity), (int) ($w['maxOpencode'] ?? 0), (int) ($w['testedMaxOpencode'] ?? 0), (int) ($w['activeOpencode'] ?? 0), substr((string) ($w['currentRole'] ?? ''), 0, 60), substr((string) ($w['error'] ?? ''), 0, 480), $w['lastHeartbeat'] ?? $nowT, $nowT, !empty($w['revokedAt']) ? (int) $w['revokedAt'] : null, $id]);
+            } else {
+                $db->prepare('INSERT INTO af_workers(id,name,hostname,platform,os_name,os_version,arch,agent_version,token_hash,token_prefix,status,roles_json,hardware_json,telemetry_json,capacity_json,max_opencode,tested_max_opencode,active_opencode,active_role,current_tasks_json,error,registered_at,last_heartbeat,revoked_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                   ->execute([$id, mb_substr((string) ($w['name'] ?? $id), 0, 100), substr((string) ($w['hostname'] ?? ''), 0, 120), substr((string) ($w['platform'] ?? ''), 0, 40), substr((string) ($w['osName'] ?? ''), 0, 80), substr((string) ($w['osVersion'] ?? ''), 0, 120), substr((string) ($w['arch'] ?? ''), 0, 40), substr((string) ($w['agentVersion'] ?? ''), 0, 40), $dummyHash, 'sync', substr((string) ($w['status'] ?? 'offline'), 0, 30), jenc($w['roles'] ?? ALL_ROLES), jenc($hardware), jenc($telemetry), jenc($capacity), (int) ($w['maxOpencode'] ?? 0), (int) ($w['testedMaxOpencode'] ?? 0), (int) ($w['activeOpencode'] ?? 0), substr((string) ($w['currentRole'] ?? ''), 0, 60), '[]', substr((string) ($w['error'] ?? ''), 0, 480), (int) ($w['registeredAt'] ?? $nowT), $w['lastHeartbeat'] ?? $nowT, !empty($w['revokedAt']) ? (int) $w['revokedAt'] : null, $nowT]);
+            }
+            $counts['workers']++;
+        }
+    }
+    if (is_array($payload['events'] ?? null)) {
+        foreach (array_slice($payload['events'], 0, 1000) as $e) {
+            if (!is_array($e)) continue;
+            $pid = trim((string) ($e['projectId'] ?? '')); if ($pid === '') continue;
+            $ext = substr((string) ($e['externalKey'] ?? ('local:' . ($e['id'] ?? uniqid()))), 0, 150);
+            $db->prepare('INSERT INTO af_project_events(project_id,ts,type,stage,message,data_json,node_id,external_key) VALUES(?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE message=VALUES(message), stage=VALUES(stage), data_json=VALUES(data_json)')
+               ->execute([$pid, (int) ($e['ts'] ?? $now), substr((string) ($e['type'] ?? 'info'), 0, 60), substr((string) ($e['stage'] ?? ''), 0, 80), mb_substr((string) ($e['message'] ?? ''), 0, 1100), jenc($e['data'] ?? []), substr((string) ($e['nodeId'] ?? 'local-node'), 0, 100), $ext]);
+            $counts['events']++;
+        }
+    }
+    if (is_array($payload['qaReports'] ?? null)) {
+        foreach (array_slice($payload['qaReports'], 0, 300) as $q) {
+            if (!is_array($q)) continue;
+            $id = trim((string) ($q['id'] ?? uid('qa')));
+            $db->prepare('INSERT INTO af_qa_reports(id,project_id,build_id,worker_id,status,summary,checks_json,screenshots_json,created_at) VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),summary=VALUES(summary),checks_json=VALUES(checks_json)')
+               ->execute([$id, (string) ($q['projectId'] ?? ''), (string) ($q['buildId'] ?? ''), (string) ($q['workerId'] ?? 'local-node'), (string) ($q['status'] ?? 'pending'), mb_substr((string) ($q['summary'] ?? ''), 0, 1100), jenc($q['checks'] ?? []), jenc($q['screenshots'] ?? []), (int) ($q['createdAt'] ?? $now)]);
+            $counts['qaReports']++;
+        }
+    }
+    $total = array_sum($counts);
+    try { $db->prepare('INSERT INTO af_sync_log(worker_id,direction,entity,count,ts,detail) VALUES(?,?,?,?,?,?)')->execute(['local-node', 'in', 'node-snapshot', $total, $now, jenc($counts)]); } catch (Throwable $e) {}
+    return ['ok' => true, 'accepted' => $counts, 'total' => $total, 'serverTime' => $now];
 }

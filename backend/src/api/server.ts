@@ -36,6 +36,7 @@ import { bus } from '../lib/bus.js';
 import { logger } from '../lib/logger.js';
 import { runDiagnostics } from '../diagnostics/index.js';
 import type { NetworkService } from '../network/service.js';
+import type { CentralSyncService } from '../network/central-sync.js';
 import { decidePricing } from '../monetization/pricing.js';
 import { detectSystemProfile, effectiveBuildAgents } from '../system/profile.js';
 
@@ -58,6 +59,7 @@ export interface ServerDeps {
   keyAgent: KeyAgentService;
   upgrader: AppUpgradeService;
   networkService: NetworkService;
+  centralSync?: CentralSyncService;
 }
 
 const startedAt = Date.now();
@@ -83,7 +85,7 @@ function safeReportPath(filePath: string): string | null {
 }
 
 export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
-  const { configStore, resources, network, opencode, research, telegram, queue, browser, builds, arion, myket, myketDeploy, autopilot, evolution, requests, keyAgent, upgrader, networkService } = deps;
+  const { configStore, resources, network, opencode, research, telegram, queue, browser, builds, arion, myket, myketDeploy, autopilot, evolution, requests, keyAgent, upgrader, networkService, centralSync } = deps;
   const app = Fastify({
     logger: false,
     bodyLimit: 512 * 1024,
@@ -445,6 +447,8 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
     catch (err) { const e = err as Error & { statusCode?: number }; return reply.code(e.statusCode || 400).send(errorBody(e.message, 'worker_sync_failed')); }
   });
 
+  app.get('/api/central/status', async () => ({ ok: true, status: centralSync ? centralSync.status() : { configured: false } }));
+  app.post('/api/central/sync', async () => ({ ok: true, result: centralSync ? await centralSync.syncNow('api') : { ok: false, error: 'central sync not configured' }, status: centralSync ? centralSync.status() : null }));
   app.get('/api/network/overview', async () => networkService.overview());
   app.get('/api/network/workers', async () => ({ workers: networkService.listWorkers(), stats: networkService.workerStats() }));
   app.get('/api/network/workers/:id', async (req, reply) => {

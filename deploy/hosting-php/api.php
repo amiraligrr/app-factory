@@ -192,6 +192,14 @@ try {
         json_out(['ok' => true, 'accepted' => $counts, 'total' => $total, 'serverTime' => $now]);
     }
 
+    if ($method === 'POST' && $route === '/central/ingest') {
+        $syncKey = trim((string) cfg('sync_key', ''));
+        $given = bearer_or_header('x-sync-key');
+        if ($syncKey === '' || $given === '' || !hash_equals($syncKey, $given)) throw new ApiError('Invalid sync key', 401, 'sync_unauthorized');
+        $payload = read_json_body();
+        json_out(ingest_from_node($payload));
+    }
+
     // ---------------- owner session auth from this point ----------------
     if ($route === '/auth/status') {
         json_out(['ok' => true, 'authenticated' => is_owner(), 'owner' => cfg('owner_user')]);

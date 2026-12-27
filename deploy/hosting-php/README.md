@@ -28,3 +28,17 @@ For shared cPanel/CloudLinux hosting where Node.js/Docker is not available, this
 > Notes:
 > - Shared PHP hosting cannot run the Android SDK, OpenCode, Playwright or Myket/Tapsell browser agents, so **local Android build execution runs on Workers**; Myket publishing/ARION registration agents require the Node central or Worker-side tooling (this PHP node stores project/QA/pricing/network metadata and schedules production).
 > - Never commit `config.php` or credentials; it is ignored by `.gitignore`.
+
+
+## Local Node -> Hosted Panel Sync (results transfer)
+
+The local Node.js AppFactory automatically pushes its results (projects, ideas, research sessions, network tasks, workers, events, QA reports) to this hosted shared panel using backend/src/network/central-sync.ts:
+
+1. Add a long random sync_key to the hosted config.php (see config.example.php).
+2. On the local Node machine create ~/.config/appfactory/central-sync.json:
+   { "url": "https://your-subdomain", "syncKey": "same-long-random-key" }
+   (or set APPFACTORY_CENTRAL_URL + APPFACTORY_CENTRAL_SYNC_KEY).
+3. Restart the local Node core. It pushes a snapshot on startup, every 25 seconds and shortly after build/deploy/task events.
+4. The hosted panel shows synced projects/ideas/activity from local-node; remote Workers registered directly on the hosted panel still execute tasks there. The hosted scheduler only manages projects it created itself (source_node_id = 'network') and never duplicates local Node work.
+
+Test/sync manually: POST /api/central/sync (owner API on local Node) and POST /api/central/ingest on the hosted server (header x-sync-key). No credentials are stored in Git.
