@@ -124,7 +124,8 @@ export const configSchema = z.object({
     minScore: z.number().int().min(1).max(100).default(50),
     autoResearch: z.boolean().default(true),
     autoApprove: z.boolean().default(true),
-    maxConcurrentBuilds: z.number().int().min(1).max(3).default(2),
+    maxConcurrentBuilds: z.number().int().min(1).max(16).default(2),
+    autoScale: z.boolean().default(true),
     niche: z.string().default(''),
   }).prefault({}),
   evolution: z.object({

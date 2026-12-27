@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { ConfigStore } from '../config/index.js';
 import type { TaskQueue } from '../queue/queue.js';
@@ -194,7 +195,7 @@ export class MyketDeployService {
         autoSubmit: Boolean(cfg.autoSubmitForReview),
         isUpdate: Boolean(app.store?.pendingUpdateBuildId && app.store.pendingUpdateBuildId === buildId),
         baseUrl: cfg.baseUrl || 'https://developer.myket.ir',
-        profileDir: '/tmp/opencode/myket-profile',
+        profileDir: process.env.APPFACTORY_MYKET_PROFILE || (process.platform === 'win32' ? path.join(os.tmpdir(), 'opencode', 'myket-profile') : '/tmp/opencode/myket-profile'),
       };
       setStage('ورود به پنل و آپلود در مایکت');
       const token = secrets.apiToken;

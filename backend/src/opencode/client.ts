@@ -249,15 +249,31 @@ export class OpencodeClient {
   private async acquire(): Promise<() => void> {
     if (this.active < this.maxActive) { this.active++; return () => this.release(); }
     await new Promise<void>(resolve => this.waiters.push(resolve));
-    this.active++;
     return () => this.release();
+  }
+
+  private dispatchWaiters(): void {
+    while (this.waiters.length > 0 && this.active < this.maxActive) {
+      const next = this.waiters.shift();
+      this.active++;
+      if (next) next();
+    }
   }
 
   private release(): void {
     this.active = Math.max(0, this.active - 1);
-    const next = this.waiters.shift();
-    if (next) next();
+    this.dispatchWaiters();
   }
+
+  /** Scale concurrent OpenCode model prompts to match detected build-agent capacity. */
+  setMaxActive(limit: number): void {
+    const next = Math.max(2, Math.min(24, Math.floor(Number(limit) || 2)));
+    if (next === this.maxActive) return;
+    this.maxActive = next;
+    this.dispatchWaiters();
+  }
+
+  getMaxActive(): number { return this.maxActive; }
 
   async createSession(input: { title: string; role?: string; agent?: string }): Promise<string> {
     const c = this.getConfig();

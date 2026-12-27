@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
+const OC_TMP = process.env.APPFACTORY_TMP_DIR || (process.platform === 'win32' ? path.join(os.tmpdir(), 'opencode') : '/tmp/opencode');
 function loadPlaywright() {
   try { return require('playwright'); } catch { /* try global */ }
   const roots = [process.env.NODE_PATH, '/usr/lib/node_modules', '/usr/local/lib/node_modules'].filter(Boolean);
@@ -35,13 +36,13 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 
 async function launch(playwright, profileDir) {
   const { chromium } = playwright;
-  const executablePath = process.env.KEY_AGENT_CHROMIUM || ['/snap/bin/chromium', '/usr/bin/chromium', '/usr/bin/google-chrome'].find(f => fs.existsSync(f));
-  const dir = /^\/home\//.test(profileDir) ? `/tmp/opencode/${path.basename(profileDir)}` : profileDir;
+  const executablePath = process.env.KEY_AGENT_CHROMIUM || ['/snap/bin/chromium', '/usr/bin/chromium', '/usr/bin/google-chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'].find(f => fs.existsSync(f));
+  const dir = /^\/home\//.test(profileDir) ? path.join(OC_TMP, path.basename(profileDir)) : profileDir;
   fs.mkdirSync(dir, { recursive: true });
   try {
     return await chromium.launchPersistentContext(dir, { headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage'], viewport: { width: 1400, height: 980 } });
   } catch {
-    return chromium.launchPersistentContext(`/tmp/opencode/${path.basename(dir)}-run-${Date.now()}`, { headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage'], viewport: { width: 1400, height: 980 } });
+    return chromium.launchPersistentContext(path.join(OC_TMP, `${path.basename(dir)}-run-${Date.now()}`), { headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage'], viewport: { width: 1400, height: 980 } });
   }
 }
 
@@ -138,7 +139,7 @@ async function handleTapsell(page, payload) {
   const loginPage = /ورود|رمز عبور|ایمیل|شماره موبایل/.test(body) && (await visible(page, 'input[type="password"]') || await visible(page, 'input[type="email"]') || /login/i.test(page.url()));
   if (loginPage && !(await page.locator('a[href*="dashboard"], nav').count())) {
     if (!payload.username || !payload.password) {
-      return { ok: false, needsLogin: true, stage: 'tapsell:login', message: 'پنل تپسل لاگین نیست. نام کاربری و رمز پنل تپسل را در پرسشنامه (یا در پروفایل /tmp/opencode/tapsell-profile) وارد کن تا عامل وب ادامه دهد.', log };
+      return { ok: false, needsLogin: true, stage: 'tapsell:login', message: 'پنل تپسل لاگین نیست. نام کاربری و رمز پنل تپسل را در پرسشنامه `(یا در پروفایل ${OC_TMP}/tapsell-profile)` وارد کن تا عامل وب ادامه دهد.', log };
     }
     await tryLogin(page, payload.username, payload.password);
     await page.waitForTimeout(3000);
@@ -272,7 +273,7 @@ async function handleMyketBilling(page, payload) {
 
 function compressTapsellLogo(iconPath, pkg) {
   if (!iconPath || !fs.existsSync(iconPath)) return '';
-  const out = `/tmp/opencode/tapsell-logo-${String(pkg).replace(/[^a-z0-9.]/gi, '_')}.png`;
+  const out = path.join(OC_TMP, `tapsell-logo-${String(pkg).replace(/[^a-z0-9.]/gi, '_')}.png`);
   try {
     if (fs.statSync(iconPath).size <= 48000) return iconPath;
   } catch { return ''; }
@@ -296,9 +297,9 @@ bg.save(sys.argv[2], 'PNG', optimize=True)
 async function handleTapsellAuto(payload) {
   stage('tapsell:session');
   const { chromium } = loadPlaywright();
-  const executablePath = process.env.KEY_AGENT_CHROMIUM || ['/snap/bin/chromium', '/usr/bin/chromium', '/usr/bin/google-chrome'].find(f => fs.existsSync(f));
-  const statePath = '/tmp/opencode/tapsell-state.json';
-  const profileDir = '/tmp/opencode/tapsell-agent-me';
+  const executablePath = process.env.KEY_AGENT_CHROMIUM || ['/snap/bin/chromium', '/usr/bin/chromium', '/usr/bin/google-chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'].find(f => fs.existsSync(f));
+  const statePath = process.env.APPFACTORY_TAPSELL_STATE || path.join(OC_TMP, 'tapsell-state.json');
+  const profileDir = process.env.APPFACTORY_TAPSELL_PROFILE || path.join(OC_TMP, 'tapsell-agent-me');
   let browser = null; let ctx = null; let token = '';
   try {
     if (fs.existsSync(statePath)) {
@@ -335,7 +336,7 @@ async function handleTapsellAuto(payload) {
     }
     if (token) await page.waitForTimeout(1200);
     if (!token) {
-      return { ok: false, needsLogin: true, stage: 'tapsell:login', message: 'نشست پنل تپسل منقضی شده است. لطفاً یک‌بار در پروفایل /tmp/opencode/tapsell-agent-me وارد شوید (کپچا را خودتان بکشید) یا state را به‌روزرسانی کنید؛ از آن به بعد عامل خودکار لاگین می‌ماند.', log };
+      return { ok: false, needsLogin: true, stage: 'tapsell:login', message: `نشست پنل تپسل منقضی شده است. لطفاً یک‌بار در پروفایل ${OC_TMP}/tapsell-agent-me وارد شوید (کپچا را خودتان بکشید) یا state را به‌روزرسانی کنید؛ از آن به بعد عامل خودکار لاگین می‌ماند.`, log };
     }
     stage('tapsell:token-captured');
     // Persist refreshed session state so future runs stay logged in without captcha.
@@ -444,7 +445,7 @@ async function main() {
     return await handleTapsellAuto(payload);
   }
   const playwright = loadPlaywright();
-  const ctx = await launch(playwright, payload.profileDir || '/tmp/opencode/key-agent-profile');
+  const ctx = await launch(playwright, payload.profileDir || path.join(OC_TMP, 'key-agent-profile'));
   const page = ctx.pages()[0] || await ctx.newPage();
   try {
     const result = payload.provider === 'tapsell'

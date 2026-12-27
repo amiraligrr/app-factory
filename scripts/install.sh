@@ -36,6 +36,9 @@ if command -v opencode >/dev/null; then say "OpenCode detected: $(opencode --ver
 if [[ -x /snap/bin/chromium || -x /usr/bin/chromium || -x /usr/bin/google-chrome ]]; then say "System browser detected (used for optional browser research)."; else warn "Chromium not found. HTTP research still works; browser research will be unavailable."; fi
 if command -v ss >/dev/null && ss -ltn 2>/dev/null | grep -qE ':8081|:1081'; then say "A local Psiphon proxy endpoint appears to be listening."; else warn "No local Psiphon proxy detected on common ports. Configure it in the first-run wizard."; fi
 
+say "Detecting hardware profile (adaptive build agents)"
+if [[ -f "$ROOT/scripts/system-profile-lib.mjs" ]]; then node "$ROOT/scripts/system-profile-lib.mjs" || true; fi
+
 say "Creating local data directories"
 mkdir -p "$DATA_DIR" "$CONFIG_DIR" "$DATA_DIR/logs" "$DATA_DIR/reports" "$DATA_DIR/backups"
 chmod 700 "$DATA_DIR" "$CONFIG_DIR" 2>/dev/null || true

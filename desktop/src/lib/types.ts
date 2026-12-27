@@ -207,7 +207,7 @@ export interface AppConfig {
     defaultCategory: 'game' | 'utility' | 'productivity' | 'lifestyle' | 'education' | 'finance' | 'health' | 'social' | 'entertainment' | 'other';
     hasCredentials?: boolean; ownerUsername?: string;
   };
-  autopilot?: { enabled: boolean; minScore: number; autoResearch: boolean; autoApprove: boolean; maxConcurrentBuilds: number; niche: string };
+  autopilot?: { enabled: boolean; minScore: number; autoResearch: boolean; autoApprove: boolean; maxConcurrentBuilds: number; autoScale?: boolean; niche: string };
   evolution?: { enabled: boolean; intervalHours: number; researchTrends: boolean };
   myket?: { enabled: boolean; baseUrl: string; deployArm: boolean; autoSubmitForReview: boolean; autoSyncProducts: boolean; hasPanelCredentials?: boolean; panelUsername?: string };
   ui: { theme: string; reduceMotion: boolean };
@@ -233,6 +233,27 @@ export interface ArionStatus {
   connection: ArionTestResult | null;
 }
 
+export interface SystemProfile {
+  platform: string;
+  osName: string;
+  arch: string;
+  release: string;
+  cpuModel: string;
+  cpuThreads: number;
+  totalMemMb: number;
+  availableMemMb: number;
+  freeDiskGb: number | null;
+  recommendedAgents: number;
+  agentsByRam: number;
+  agentsByCpu: number;
+  reservedSystemRamMb: number;
+  perAgentRamAllowanceMb: number;
+  recommendedResearchSlots: number;
+  recommendedThresholds: { warningAvailableMb: number; criticalAvailableMb: number; recoveryAvailableMb: number };
+  reasoning: string;
+  detectedAt: number;
+}
+
 export interface Overview {
   core: { version: string; status: string; pid: number; uptimeSec: number; startedAt: number; setupComplete: boolean; paused?: boolean };
   model: { provider: string; model: string; variant: string; connected: boolean; version: string | null; error: string | null };
@@ -252,6 +273,7 @@ export interface Overview {
   deploy?: DeployStatus;
   requests?: { total: number; pending: number; answered: number; skipped: number };
   evolution?: { enabled: boolean; version: number; updatedAt: string | null; summary: string; running: boolean; lastError: string | null };
+  system?: SystemProfile;
   setup: { setupComplete: boolean; setupStep: number; installedAt: number; ownerName: string; paused?: boolean };
 }
 
@@ -402,6 +424,7 @@ export interface AppsResponse {
 export interface AutoPilotBuildView { id: string; appName: string; status: string; phase: string; percent: number; updatedAt: number }
 export interface AutoPilotStatus {
   enabled: boolean; minScore: number; autoResearch: boolean; autoApprove: boolean; maxConcurrentBuilds: number;
+  configuredMaxConcurrentBuilds?: number; autoScale?: boolean; recommendedAgents?: number;
   state: string; label: string;
   currentResearch: { id: string; status: string; phase: string; title: string; candidates: number } | null;
   currentBuild: AutoPilotBuildView | null; currentBuilds: AutoPilotBuildView[];

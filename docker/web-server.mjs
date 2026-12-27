@@ -3,12 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-const ROOT = process.env.WEB_ROOT || '/app/desktop';
+const WEB_ROOT_CANDIDATES = [
+  process.env.WEB_ROOT,
+  '/app/desktop',
+  path.resolve(process.cwd(), 'desktop', 'dist'),
+  path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'desktop', 'dist'),
+].filter(Boolean);
+const ROOT = WEB_ROOT_CANDIDATES.find(candidate => { try { return fs.existsSync(path.join(candidate, 'index.html')); } catch { return false; } }) || process.env.WEB_ROOT || '/app/desktop';
 const HOST = process.env.WEB_HOST || '127.0.0.1';
 const PORT = Number(process.env.WEB_PORT || 8088);
 const CORE_HOST = '127.0.0.1';
 const CORE_PORT = Number(process.env.APPFACTORY_PORT || 4781);
-const RUNTIME = path.join(process.env.HOME || os.homedir(), '.config', 'appfactory', 'runtime.json');
+const CONFIG_DIR = process.env.APPFACTORY_CONFIG_DIR || path.join(process.env.HOME || os.homedir(), '.config', 'appfactory');
+const RUNTIME = path.join(CONFIG_DIR, 'runtime.json');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

@@ -36,7 +36,9 @@ Behind the scenes, AppFactory also logs into the **Tapsell** publisher panel wit
 - [Repository Structure](#repository-structure)
 - [Requirements](#requirements)
 - [Quick Start](#quick-start)
-- [Native Installation](#native-installation)
+- [Windows Installation](#windows-installation)
+- [Native Installation (Linux)](#native-installation-linux)
+- [Adaptive Hardware Scaling](#adaptive-hardware-scaling)
 - [Configuration](#configuration)
 - [Usage](#usage)
 - [Build Pipeline and Quality Gates](#build-pipeline-and-quality-gates)
@@ -123,7 +125,9 @@ Full rulebook and integration guide: [`docs/ARION_INTEGRATION.md`](docs/ARION_IN
 
 ### Continuous Multi-Arm AutoPilot
 - Never idles: research, builds, publishing, upgrades, and self-evolution run back-to-back
-- Parallel arms: **1 research** + **up to 3 concurrent builds** + **1 Myket deploy** + **1 key agent** + **1 idle upgrader** + **1 evolution** arm
+- **Adaptive concurrent build agents**: auto-detects CPU threads and RAM and scales up to **16 parallel build agents** to use each machine's capacity
+- Parallel arms: **1 research** + **adaptive build agents (1-16)** + **1 Myket deploy** + **1 key agent** + **1 idle upgrader** + **1 evolution** arm
+- **Cross-platform**: Linux native/Docker and native Windows 10/11 PowerShell installer + start/stop scripts
 - Automatic retry for failed candidates/builds (up to 3 attempts)
 - One-click full stop, resume, and memory guard controls
 - Auto-approve opportunities and auto-submit to Myket review (configurable)
@@ -256,7 +260,8 @@ app-factory/
 │   │   ├── apps/            # Published-app upgrader
 │   │   ├── requests/        # Key agent and questionnaire handling
 │   │   ├── evolution/       # Self-evolution arm
-│   │   ├── resource/        # RAM/swap monitor and thresholds
+│   │   ├── resource/        # RAM/swap monitor and thresholds (Linux + Windows)
+│   │   ├── system/          # Hardware detection and adaptive agent scaling
 │   │   ├── network/         # Proxy and leak testing
 │   │   ├── telegram/        # Owner-only Telegram bot
 │   │   └── ...
@@ -268,10 +273,12 @@ app-factory/
 │   ├── myket-publish.mjs    # Myket publishing agent
 │   ├── key-agent.mjs        # Myket/Tapsell key agent
 │   ├── app-icon.py          # Icon generation engine
+│   ├── system-profile-lib.mjs  # Hardware profile helper (CLI + runner formula)
+│   ├── install-windows.ps1 / start-windows.ps1 / stop-windows.ps1
 │   ├── docker.sh / start.sh / stop.sh / install.sh / doctor.sh / backup.sh
 │   └── ...
 ├── docker/                  # Web gateway and container entrypoint
-├── docs/                    # Architecture, ARION, Myket, Tapsell, security
+├── docs/                    # Architecture, Linux/Windows install, ARION, Myket, Tapsell, security
 ├── config/                  # sample systemd user service
 ├── Dockerfile / docker-compose.yml
 ├── .env.example
@@ -298,13 +305,14 @@ Local runtime data (outside the repository):
 
 ## Requirements
 
-- **Linux** (Ubuntu recommended)
+- **Linux** (Ubuntu recommended) or **Windows 10/11 64-bit**
 - **Node.js 22.5+** and `npm` (developed on Node 24)
-- **Docker Engine** for web mode (native engine recommended on Linux; Docker Desktop VM breaks host loopback)
-- **Java 17/21**, **Android SDK** (`~/Android/Sdk`), and Gradle cache
-- **Genymotion** with a device named `Genymotion Phone` on `127.0.0.1:6555` (Android AVDs are forbidden)
-- **OpenCode CLI** installed and authenticated for `opencode-go/deepseek-v4.1-flash`
-- Chromium/Playwright for Myket/Tapsell panel login sessions
+- **Docker Engine** for Linux web mode (native engine recommended; Docker Desktop VM breaks host loopback) — Windows uses native mode
+- **Java 21 (JDK)**, **Android SDK** (`platform-tools`, `platforms;android-36`, `build-tools;36.0.0`), and Gradle cache
+- **Python 3 + Pillow + NumPy** for local icon generation and screenshot cropping
+- **Genymotion** with a device named `Genymotion Phone` on `127.0.0.1:6555`, or an authorized physical Android phone via USB (Android AVDs are forbidden)
+- **OpenCode CLI** (`npm install -g opencode-ai`) authenticated for `opencode-go/deepseek-v4.1-flash`
+- Playwright + Chromium (`npm install -g playwright && npx playwright install chromium`) for Myket/Tapsell panel login sessions
 - Optional local Psiphon proxy (recommended for fail-closed network behavior)
 - Owner accounts for ARION, Myket, Tapsell, and Telegram — credentials are entered only through the encrypted panel store
 
@@ -346,7 +354,37 @@ cd app-factory
 
 ---
 
-## Native Installation
+## Windows Installation
+
+AppFactory runs natively on Windows 10/11 with PowerShell (no Docker Desktop required):
+
+```powershell
+git clone https://github.com/amiraligrr/app-factory.git
+cd app-factory
+powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1
+```
+
+The installer automatically:
+
+- Installs missing tools via `winget` (Git, Node.js LTS, OpenJDK 21, Python 3)
+- Installs Python `pillow` + `numpy`, OpenCode CLI (`opencode-ai`), and Playwright Chromium
+- Downloads and configures Android command-line tools + SDK packages into `%LOCALAPPDATA%\Android\Sdk`
+- Builds the backend and web panel, detects hardware, and starts Core + Web Gateway + Host Build Runner
+- Opens the panel at **http://127.0.0.1:8088**
+
+Control it later with:
+
+```powershell
+.\scripts\start-windows.ps1   # start again
+.\scripts\stop-windows.ps1    # stop all services + Gradle/OpenCode helpers
+```
+
+For manual steps, Genymotion setup, USB phone testing, Windows paths, and troubleshooting, read the full guide: **[docs/WINDOWS.md](docs/WINDOWS.md)**. For Linux, see **[docs/INSTALL.md](docs/INSTALL.md)**.
+
+---
+
+## Native Installation (Linux)
+
 
 ```bash
 ./scripts/install.sh --enable-service   # per-user install, no sudo, optional systemd service
@@ -373,6 +411,36 @@ Ten real steps run on first launch (or from **Settings → Re-run setup wizard**
 
 ---
 
+## Adaptive Hardware Scaling
+
+AppFactory automatically sizes its build agents to the machine it runs on:
+
+```text
+agents = min(
+  max(1, floor((total_RAM_MB - 3072) / 2560)),   // ~2.5 GB per build + 3 GB system reserve
+  max(1, floor(CPU_threads / 2)),                 // ~2 CPU threads per build
+  16                                              // hard cap
+)
+```
+
+| Machine | CPU threads | RAM | Auto agents |
+|---|---:|---:|---:|
+| Laptop | 4 | 8 GB | 2 |
+| Notebook/Desktop | 8 | 16 GB | 4 |
+| Workstation | 16 | 32 GB | 8 |
+| Server | 32 | 64 GB | 16 (max) |
+
+- `autopilot.autoScale` is **on by default**; effective concurrency follows the hardware profile
+- Scaling is applied together to the **AutoPilot build loop**, **persistent task queue** (`setBuildConcurrency`), **OpenCode model prompt concurrency** (`agents + 2`), and the **host Build Runner** (`POST /capacity`)
+- RAM warning/critical/recovery thresholds can also be auto-tuned to the detected hardware
+- **Panel:** **Overview -> Memory & Stop Control -> Apply auto-tune for this system** shows OS, CPU threads, RAM, and recommended agents, and applies recommended thresholds + concurrency
+- **APIs:** `GET /api/system/profile`, `POST /api/system/autotune`
+- **CLI:** `node scripts/system-profile-lib.mjs` (`--json` / `--env`)
+- **Manual override:** disable Auto-scale in the panel or set `APPFACTORY_MAX_AGENTS=1..16` in the environment
+- The memory guard still slows/pauses new builds if free RAM falls below warning/critical thresholds
+
+---
+
 ## Configuration
 
 `~/.config/appfactory/config.json` stores public settings; secrets are encrypted in `secrets.json` using AES-256-GCM. Environment overrides (see `.env.example`):
@@ -389,7 +457,7 @@ APPFACTORY_LOG_LEVEL=info
 
 Main configuration groups:
 
-- `autopilot`: enabled, `minScore` (default 50), `autoResearch`, `autoApprove`, `maxConcurrentBuilds` (1–3)
+- `autopilot`: enabled, `minScore` (default 50), `autoResearch`, `autoApprove`, `maxConcurrentBuilds` (1–16), `autoScale` (default true)
 - `resources`: available-RAM warning/critical/recovery thresholds, monitoring interval, max concurrent research, idle browser shutdown
 - `build`: Android SDK path, runner URL, timeout, max fix rounds
 - `arion`: enabled, API base URL, auto-register, auto-schema, default category
@@ -573,11 +641,14 @@ npm run test:integration # live integration against services
 - **Testing device:** only Genymotion is used; if Genymotion is unavailable, device testing is skipped and Android AVDs are never launched.
 - **Model dependency:** requires OpenCode Go with `opencode-go/deepseek-v4.1-flash`.
 - **Tauri desktop build:** source/config/icons are included, but building the native desktop package requires Rust and WebKitGTK on the host.
+- **Windows:** native PowerShell install/start/stop scripts are included and the runner/resource manager use cross-platform paths and fallbacks; Linux is the primary continuously tested environment.
 
 ---
 
 ## Documentation
 
+- [Installation Guide (Linux & Windows)](docs/INSTALL.md)
+- [Windows Guide](docs/WINDOWS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [ARION Integration Guide](docs/ARION_INTEGRATION.md)
 - [Docker Operations](docs/DOCKER.md)

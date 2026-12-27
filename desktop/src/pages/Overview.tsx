@@ -23,7 +23,7 @@ export default function OverviewPage({ data, loading, error, onNavigate, onOpenC
   const [starting, setStarting] = useState(false);
   const [ramOpen, setRamOpen] = useState(false);
   const [ramBusy, setRamBusy] = useState<string | null>(null);
-  const [ramForm, setRamForm] = useState({ warning: 1400, critical: 800, builds: 3, browserMin: 10 });
+  const [ramForm, setRamForm] = useState({ warning: 1400, critical: 800, builds: 3, browserMin: 10, autoScale: true });
   const greeting = useMemo(() => {
     const h = new Date().getHours();
     return h < 12 ? 'صبح بخیر' : h < 18 ? 'ظهر بخیر' : 'عصر بخیر';
@@ -34,16 +34,28 @@ export default function OverviewPage({ data, loading, error, onNavigate, onOpenC
       setRamForm({
         warning: data.resource.thresholds.warningAvailableMb,
         critical: data.resource.thresholds.criticalAvailableMb,
-        builds: data.autopilot?.maxConcurrentBuilds || 2,
+        builds: data.autopilot?.maxConcurrentBuilds || data.system?.recommendedAgents || 2,
         browserMin: Math.max(1, Math.round(data.resource.thresholds.browserIdleShutdownMs / 60_000)),
+        autoScale: data.autopilot?.autoScale !== false,
       });
     }
     setRamOpen(true);
   };
   const applyPreset = (mode: 'low' | 'balanced' | 'high') => {
-    if (mode === 'low') setRamForm({ warning: 1900, critical: 1200, builds: 1, browserMin: 2 });
-    else if (mode === 'balanced') setRamForm({ warning: 1400, critical: 800, builds: 2, browserMin: 5 });
-    else setRamForm({ warning: 1100, critical: 650, builds: 3, browserMin: 10 });
+    const base = { autoScale: false };
+    if (mode === 'low') setRamForm({ ...base, warning: 1900, critical: 1200, builds: 1, browserMin: 2 });
+    else if (mode === 'balanced') setRamForm({ ...base, warning: 1400, critical: 800, builds: 2, browserMin: 5 });
+    else setRamForm({ ...base, warning: 1100, critical: 650, builds: 3, browserMin: 10 });
+  };
+  const applyAutoTune = async () => {
+    setRamBusy('auto');
+    try {
+      const res = await api.post<{ profile?: { recommendedAgents?: number }; applied?: { effectiveAgents?: number } }>('/system/autotune');
+      const agents = res.applied?.effectiveAgents || res.profile?.recommendedAgents || 2;
+      toast.push(`بهینه‌سازی خودکار انجام شد: ${agents} ایجنت ساخت هم‌زمان بر اساس سخت‌افزار این سیستم.`, 'success');
+      refresh();
+    } catch (err) { toast.push((err as Error).message, 'error'); }
+    finally { setRamBusy(null); }
   };
   const saveRamSettings = async () => {
     setRamBusy('save');
@@ -55,7 +67,7 @@ export default function OverviewPage({ data, loading, error, onNavigate, onOpenC
           recoveryAvailableMb: ramForm.warning + 600,
           browserIdleShutdownMs: Math.max(30_000, ramForm.browserMin * 60_000),
         },
-        autopilot: { maxConcurrentBuilds: ramForm.builds },
+        autopilot: { maxConcurrentBuilds: ramForm.builds, autoScale: ramForm.autoScale },
       });
       toast.push('تنظیمات مصرف رم ذخیره شد.', 'success');
       refresh();
@@ -210,13 +222,21 @@ export default function OverviewPage({ data, loading, error, onNavigate, onOpenC
             <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.8, marginTop: 0 }}>
               تعیین کن AppFactory چقدر اجازه دارد از رم استفاده کند. وقتی رم آزاد کمتر از حد تعیین‌شده شود، ساخت‌های جدید محدود یا متوقف می‌شوند، مرورگر بیکار بسته می‌شود و امولاتور Genymotion آزاد می‌شود. با دکمهٔ «توقف کامل» همهٔ بازوها، پژوهش و ساخت‌ها فوراً متوقف می‌شوند.
             </p>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14, fontSize: 13 }}>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 10, fontSize: 13 }}>
               <span className="chip">رم آزاد: {data.resource.availableMb} MB</span>
               <span className="chip">کل: {data.resource.totalMb} MB</span>
               <span className="chip">سواپ: {data.resource.swapPercent}٪</span>
               <span className="chip">OpenCode: {data.resource.opencode.rssMb} MB</span>
             </div>
+            {data.system && (
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 12, fontSize: 12 }}>
+                <span className="chip">سیستم: {data.system.osName} · {data.system.cpuThreads} رشته CPU · {(data.system.totalMemMb / 1024).toFixed(1)}GB رم</span>
+                <span className="chip">پیشنهاد این سیستم: {data.system.recommendedAgents} ایجنت هم‌زمان</span>
+                <span className="chip">حالت فعلی: {data.autopilot?.autoScale !== false ? 'خودکار بر اساس سخت‌افزار' : 'دستی'}</span>
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+              <button className="btn btn-primary btn-sm" onClick={() => void applyAutoTune()} disabled={ramBusy !== null}>{ramBusy === 'auto' ? '…' : `اعمال خودکار برای این سیستم (${data.system?.recommendedAgents || data.autopilot?.recommendedAgents || 2} ایجنت)`}</button>
               <button className="btn btn-ghost btn-sm" onClick={() => applyPreset('low')}>مصرف کم (۱ ساخت)</button>
               <button className="btn btn-ghost btn-sm" onClick={() => applyPreset('balanced')}>متعادل (۲ ساخت)</button>
               <button className="btn btn-ghost btn-sm" onClick={() => applyPreset('high')}>زیاد (۳ ساخت)</button>
@@ -224,15 +244,19 @@ export default function OverviewPage({ data, loading, error, onNavigate, onOpenC
             <div className="form-grid">
               <label className="field field-full">
                 <span>حداقل رم آزاد برای شروع کار سنگین: {ramForm.warning} MB</span>
-                <input type="range" min={600} max={3500} step={100} value={ramForm.warning} onChange={e => setRamForm(f => ({ ...f, warning: Number(e.target.value), critical: Math.min(f.critical, Number(e.target.value) - 100) }))} />
+                <input type="range" min={600} max={8000} step={100} value={ramForm.warning} onChange={e => setRamForm(f => ({ ...f, warning: Number(e.target.value), critical: Math.min(f.critical, Number(e.target.value) - 100) }))} />
               </label>
               <label className="field field-full">
                 <span>آستانهٔ بحرانی توقف کامل ساخت: {ramForm.critical} MB</span>
-                <input type="range" min={300} max={2000} step={100} value={ramForm.critical} onChange={e => setRamForm(f => ({ ...f, critical: Number(e.target.value) }))} />
+                <input type="range" min={300} max={4000} step={100} value={ramForm.critical} onChange={e => setRamForm(f => ({ ...f, critical: Number(e.target.value) }))} />
               </label>
-              <label className="field field-full">
-                <span>حداکثر ساخت همزمان: {ramForm.builds}</span>
-                <input type="range" min={1} max={3} step={1} value={ramForm.builds} onChange={e => setRamForm(f => ({ ...f, builds: Number(e.target.value) }))} />
+              <label className="field field-full" style={{ opacity: ramForm.autoScale ? 0.65 : 1 }}>
+                <span>حداکثر ساخت همزمان: {ramForm.autoScale ? (data.system?.recommendedAgents || ramForm.builds) : ramForm.builds} {ramForm.autoScale ? '(خودکار)' : ''}</span>
+                <input type="range" min={1} max={16} step={1} disabled={ramForm.autoScale} value={ramForm.autoScale ? (data.system?.recommendedAgents || ramForm.builds) : ramForm.builds} onChange={e => setRamForm(f => ({ ...f, builds: Number(e.target.value) }))} />
+              </label>
+              <label className="field field-full" style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <input type="checkbox" checked={ramForm.autoScale} onChange={e => setRamForm(f => ({ ...f, autoScale: e.target.checked, builds: e.target.checked ? (data.system?.recommendedAgents || f.builds) : f.builds }))} />
+                <span>تنظیم خودکار تعداد ایجنت‌های ساخت بر اساس سخت‌افزار این سیستم (پیشنهاد: {data.system?.recommendedAgents || data.autopilot?.recommendedAgents || 2} ایجنت)</span>
               </label>
               <label className="field field-full">
                 <span>بستن مرورگر بیکار بعد از: {ramForm.browserMin} دقیقه</span>

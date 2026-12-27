@@ -17,6 +17,7 @@ import { SecretRequestsService } from './requests/service.js';
 import { KeyAgentService } from './requests/agent.js';
 import { AppUpgradeService } from './apps/upgrader.js';
 import { AutoPilotService } from './autopilot/service.js';
+import { detectSystemProfile, effectiveBuildAgents } from './system/profile.js';
 import { SelfImproveService } from './evolution/service.js';
 import { addBuildEvent, listBuilds, updateBuild } from './db/builds.js';
 import { createServer } from './api/server.js';
@@ -73,7 +74,7 @@ async function main(): Promise<void> {
   const myketDeploy = new MyketDeployService(configStore, queue, secretRequests);
   const buildService = new BuildService(configStore, opencode, queue, arion, secretRequests);
   const upgrader = new AppUpgradeService(configStore, network, opencode, buildService, queue);
-  const autopilot = new AutoPilotService(configStore, research, buildService, resources);
+  const autopilot = new AutoPilotService(configStore, research, buildService, resources, queue);
   const evolution = new SelfImproveService(configStore, opencode, research, resources);
   bus.on('build:outcome', (payload: { appName?: string; ok?: boolean; error?: string }) => {
     evolution.observeBuildOutcome({ appName: String(payload.appName || 'اپ'), ok: Boolean(payload.ok), error: payload.error });
@@ -99,6 +100,16 @@ async function main(): Promise<void> {
   }
   configStore.writeRuntime();
 
+  const systemProfile = detectSystemProfile();
+  const initialAgents = effectiveBuildAgents(config.autopilot);
+  queue.setBuildConcurrency(initialAgents);
+  opencode.setMaxActive(initialAgents + 2);
+  logger.info('system profile detected', {
+    os: systemProfile.osName, arch: systemProfile.arch, cpuThreads: systemProfile.cpuThreads,
+    totalMemMb: systemProfile.totalMemMb, freeDiskGb: systemProfile.freeDiskGb,
+    recommendedAgents: systemProfile.recommendedAgents, effectiveAgents: initialAgents,
+    autoScale: config.autopilot.autoScale !== false,
+  });
   resources.start();
   network.start();
   queue.start();

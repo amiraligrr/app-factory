@@ -17,11 +17,29 @@ import { fileURLToPath } from 'node:url';
 const PORT = Number(process.env.APPFACTORY_BUILD_RUNNER_PORT || 4790);
 const HOST = '127.0.0.1';
 const HOME = os.homedir();
+const IS_WIN = process.platform === 'win32';
+const IS_LINUX = process.platform === 'linux';
+const PYTHON = process.env.APPFACTORY_PYTHON || (IS_WIN ? 'python' : 'python3');
 const BUILDS_ROOT = path.resolve(process.env.APPFACTORY_BUILDS_DIR || path.join(HOME, 'AppFactoryBuilds'));
-const SDK = path.resolve(process.env.APPFACTORY_ANDROID_SDK || path.join(HOME, 'Android', 'Sdk'));
-const ADB = path.join(SDK, 'platform-tools', 'adb');
-const GENYMOTION_DIR = process.env.APPFACTORY_GENYMOTION_DIR || path.join(HOME, 'genymotion', 'genymotion');
-const GMTOOL = path.join(GENYMOTION_DIR, 'gmtool');
+const SDK_CANDIDATES = [
+  process.env.APPFACTORY_ANDROID_SDK,
+  process.env.ANDROID_HOME,
+  process.env.ANDROID_SDK_ROOT,
+  path.join(HOME, 'Android', 'Sdk'),
+  path.join(HOME, 'AppData', 'Local', 'Android', 'Sdk'),
+  'C:\\Android\\Sdk',
+].filter(Boolean);
+const SDK = path.resolve(SDK_CANDIDATES.find(candidate => {
+  try { return fs.existsSync(path.join(candidate, 'platform-tools')); } catch { return false; }
+}) || SDK_CANDIDATES[0]);
+const ADB = path.join(SDK, 'platform-tools', IS_WIN ? 'adb.exe' : 'adb');
+const GENYMOTION_DIR = process.env.APPFACTORY_GENYMOTION_DIR || [
+  path.join(HOME, 'genymotion', 'genymotion'),
+  'C:\\Program Files\\Genymobile\\Genymotion',
+  'C:\\Program Files\\Genymotion',
+  'C:\\Program Files (x86)\\Genymobile\\Genymotion',
+].find(candidate => { try { return fs.existsSync(candidate); } catch { return false; } }) || path.join(HOME, 'genymotion', 'genymotion');
+const GMTOOL = path.join(GENYMOTION_DIR, IS_WIN ? 'gmtool.exe' : 'gmtool');
 const GENYMOTION_SERIAL = process.env.APPFACTORY_GENYMOTION_SERIAL || '127.0.0.1:6555';
 const GENYMOTION_DEVICE = process.env.APPFACTORY_GENYMOTION_DEVICE || 'Genymotion Phone';
 const RUNTIME = path.join(HOME, '.config', 'appfactory', 'runtime.json');
@@ -36,7 +54,18 @@ const ICON_SCRIPT = path.join(SCRIPT_DIR, 'app-icon.py');
 const TEMPLATE_FONT = path.join(SCRIPT_DIR, '..', 'templates', 'android', 'app', 'src', 'main', 'res', 'font', 'vazirmatn_bold.ttf');
 const EXPORTS_ROOT = path.resolve(process.env.APPFACTORY_EXPORTS_DIR || path.join(HOME, 'Desktop', 'AppFactoryApps'));
 let activeBuilds = 0;
-const MAX_CONCURRENT_BUILDS = 3;
+
+function detectRecommendedAgents() {
+  const threads = Math.max(1, typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length);
+  const totalMb = Math.round(os.totalmem() / (1024 * 1024));
+  const agentsByRam = Math.max(1, Math.floor((totalMb - 3072) / 2560));
+  const agentsByCpu = Math.max(1, Math.floor(threads / 2));
+  return Math.max(1, Math.min(16, Math.min(agentsByRam, agentsByCpu)));
+}
+const ENV_MAX_AGENTS = Number(process.env.APPFACTORY_MAX_AGENTS);
+let MAX_CONCURRENT_BUILDS = Number.isFinite(ENV_MAX_AGENTS) && ENV_MAX_AGENTS >= 1
+  ? Math.max(1, Math.min(16, Math.floor(ENV_MAX_AGENTS)))
+  : detectRecommendedAgents();
 let emulatorStopTimer = null;
 function scheduleEmulatorShutdown() {
   if (emulatorStopTimer) clearTimeout(emulatorStopTimer);
@@ -72,8 +101,13 @@ function authorized(req) {
 
 function listProcesses() {
   try {
-    return execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', timeout: 5000 })
-      .split('\n')
+    const out = IS_WIN
+      ? execFileSync('powershell.exe', [
+          '-NoProfile', '-Command',
+          'Get-CimInstance Win32_Process | ForEach-Object { if ($_.CommandLine) { "$($_.ProcessId) $($_.CommandLine)" } }',
+        ], { encoding: 'utf8', timeout: 8000, maxBuffer: 4 * 1024 * 1024 })
+      : execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', timeout: 5000 });
+    return out.split('\n')
       .map(line => { const m = line.trim().match(/^(\d+)\s+(.*)$/); return m ? { pid: Number(m[1]), args: m[2] } : null; })
       .filter(Boolean);
   } catch { return []; }
@@ -98,7 +132,7 @@ function killForbiddenAvds() {
 function stopIdleGradleDaemons() {
   if (activeBuilds > 0 || busyTestQueue > 0) return 0;
   const procs = listProcesses();
-  const activelyCompiling = procs.some(proc => /GradleWrapperMain/.test(proc.args) || /(^|[\s/])gradlew(\s|$)/.test(proc.args));
+  const activelyCompiling = procs.some(proc => /GradleWrapperMain/.test(proc.args) || /(^|[\s/\\])gradlew(\.bat)?(\s|$)/i.test(proc.args));
   if (activelyCompiling) return 0;
   let killed = 0;
   for (const proc of procs) {
@@ -125,7 +159,7 @@ function validApk(requested) {
 function applyIcon(workspace, name, colors, category = '') {
   const args = [ICON_SCRIPT, '--workspace', workspace, '--name', String(name || 'AppFactory App'), '--colors', String(colors || '#6546E8,#0C8F80'), '--category', String(category || '')];
   if (fs.existsSync(TEMPLATE_FONT)) args.push('--font', TEMPLATE_FONT);
-  const output = execFileSync('python3', args, { encoding: 'utf8', timeout: 120_000, maxBuffer: 2 * 1024 * 1024 });
+  const output = execFileSync(PYTHON, args, { encoding: 'utf8', timeout: 120_000, maxBuffer: 2 * 1024 * 1024 });
   const iconPath = String(output).trim().split('\n').filter(Boolean).pop() || '';
   if (!iconPath || !fs.existsSync(iconPath)) throw new Error('icon generator produced no file');
   return iconPath;
@@ -135,19 +169,37 @@ function validWorkspace(requested) {
     const resolved = fs.realpathSync(requested);
     const root = fs.realpathSync(BUILDS_ROOT);
     if (!resolved.startsWith(root + path.sep)) return null;
-    if (!fs.existsSync(path.join(resolved, 'gradlew')) || !fs.existsSync(path.join(resolved, 'app', 'build.gradle.kts'))) return null;
+    if ((!fs.existsSync(path.join(resolved, 'gradlew')) && !fs.existsSync(path.join(resolved, 'gradlew.bat'))) || !fs.existsSync(path.join(resolved, 'app', 'build.gradle.kts'))) return null;
     return resolved;
   } catch { return null; }
 }
+function runTool(command, args, options = {}) {
+  if (IS_WIN && /\.(bat|cmd)$/i.test(command)) {
+    const quoted = args.map(arg => /[\s"]/.test(String(arg)) ? `"${String(arg).replace(/"/g, '""')}"` : String(arg)).join(' ');
+    return execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${command}" ${quoted}`], options);
+  }
+  return execFileSync(command, args, options);
+}
 function newestBuildTool(name) {
+  const extensions = IS_WIN ? ['', '.exe', '.bat', '.cmd'] : [''];
   try {
     const versions = fs.readdirSync(path.join(SDK, 'build-tools')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     for (const version of versions.reverse()) {
-      const candidate = path.join(SDK, 'build-tools', version, name);
-      if (fs.existsSync(candidate)) return candidate;
+      for (const ext of extensions) {
+        const candidate = path.join(SDK, 'build-tools', version, name + ext);
+        if (fs.existsSync(candidate)) return candidate;
+      }
     }
   } catch { /* ignore */ }
-  return name;
+  return IS_WIN ? name + '.bat' : name;
+}
+function findJavaTool(name) {
+  const exe = IS_WIN ? name + '.exe' : name;
+  const candidates = [
+    process.env.JAVA_HOME && path.join(process.env.JAVA_HOME, 'bin', exe),
+    exe,
+  ].filter(Boolean);
+  return candidates.find(candidate => { try { return candidate === exe || fs.existsSync(candidate); } catch { return false; } }) || exe;
 }
 function ensureKeystore() {
   fs.mkdirSync(KEYSTORE_DIR, { recursive: true, mode: 0o700 });
@@ -158,7 +210,7 @@ function ensureKeystore() {
     fs.writeFileSync(KEYSTORE_PASSWORD_FILE, password, { mode: 0o600 });
   }
   if (!fs.existsSync(KEYSTORE)) {
-    execFileSync('keytool', [
+    runTool(findJavaTool('keytool'), [
       '-genkeypair', '-noprompt', '-keystore', KEYSTORE, '-alias', 'appfactory',
       '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
       '-storepass', password, '-keypass', password,
@@ -181,14 +233,14 @@ function signRelease(workspace) {
   const zipalign = newestBuildTool('zipalign');
   const apksigner = newestBuildTool('apksigner');
   let logs = '';
-  logs += execFileSync(zipalign, ['-f', '-p', '4', source, aligned], { encoding: 'utf8', timeout: 120_000 });
-  logs += execFileSync(apksigner, [
+  logs += runTool(zipalign, ['-f', '-p', '4', source, aligned], { encoding: 'utf8', timeout: 120_000 });
+  logs += runTool(apksigner, [
     'sign', '--ks', keystore, '--ks-key-alias', 'appfactory',
     '--ks-pass', `pass:${password}`, '--key-pass', `pass:${password}`,
     '--v1-signing-enabled', 'true', '--v2-signing-enabled', 'true', '--v3-signing-enabled', 'true',
     '--out', signed, aligned,
   ], { encoding: 'utf8', timeout: 120_000 });
-  logs += execFileSync(apksigner, ['verify', '--verbose', signed], { encoding: 'utf8', timeout: 60_000 });
+  logs += runTool(apksigner, ['verify', '--verbose', signed], { encoding: 'utf8', timeout: 60_000 });
   return { apkPath: signed, log: logs };
 }
 
@@ -202,9 +254,14 @@ function runGradle(workspace, release) {
       GRADLE_OPTS: `-Dhttp.proxyHost=${PROXY_HOST} -Dhttp.proxyPort=${PROXY_PORT} -Dhttps.proxyHost=${PROXY_HOST} -Dhttps.proxyPort=${PROXY_PORT} -Dhttp.nonProxyHosts=localhost|127.0.0.1`,
     };
     const task = release ? 'assembleRelease' : 'assembleDebug';
-    const child = spawn('./gradlew', [task, '--console=plain', '--build-cache'], {
-      cwd: workspace, env, stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const gradleArgs = [task, '--console=plain', '--build-cache'];
+    const child = IS_WIN
+      ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `gradlew.bat ${gradleArgs.join(' ')}`], {
+          cwd: workspace, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+        })
+      : spawn('./gradlew', gradleArgs, {
+          cwd: workspace, env, stdio: ['ignore', 'pipe', 'pipe'],
+        });
     let output = '';
     const append = chunk => {
       output += String(chunk);
@@ -314,7 +371,7 @@ async function ensureEmulator() {
 
 function cropForStore(source, target) {
   try {
-    execFileSync('python3', ['-c', `
+    execFileSync(PYTHON, ['-c', `
 from PIL import Image
 import sys
 im=Image.open(sys.argv[1]).convert('RGB')
@@ -736,9 +793,9 @@ function runMyketPanel(payload) {
     const script = path.join(SCRIPT_DIR, 'myket-publish.mjs');
     if (!fs.existsSync(script)) return resolve({ ok: false, stage: 'runner', message: 'myket-publish.mjs not found' });
     const env = { ...process.env };
-    const extraRoots = ['/usr/lib/node_modules', '/usr/local/lib/node_modules', path.join(HOME, '.npm-global', 'lib', 'node_modules')];
+    const extraRoots = ['/usr/lib/node_modules', '/usr/local/lib/node_modules', path.join(HOME, '.npm-global', 'lib', 'node_modules'), path.join(HOME, 'AppData', 'Roaming', 'npm', 'node_modules')];
     try {
-      const root = execFileSync('npm', ['root', '-g'], { encoding: 'utf8', timeout: 10_000 }).trim();
+      const root = (IS_WIN ? execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'npm root -g'], { encoding: 'utf8', timeout: 10_000 }) : execFileSync('npm', ['root', '-g'], { encoding: 'utf8', timeout: 10_000 })).trim();
       if (root) extraRoots.unshift(root);
     } catch { /* optional */ }
     env.NODE_PATH = [env.NODE_PATH, ...extraRoots].filter(Boolean).join(path.delimiter);
@@ -789,13 +846,16 @@ function opencodeServicePort() {
 async function ensureOpencodeService() {
   const port = opencodeServicePort();
   if (await httpProbe(port)) return { ok: true, already: true, port };
-  const bin = fs.existsSync(path.join(HOME, '.opencode', 'bin', 'opencode')) ? path.join(HOME, '.opencode', 'bin', 'opencode') : 'opencode';
+  const opencodeCandidates = IS_WIN
+    ? [path.join(HOME, '.opencode', 'bin', 'opencode.exe'), path.join(HOME, '.opencode', 'bin', 'opencode.cmd'), 'opencode.cmd', 'opencode.exe']
+    : [path.join(HOME, '.opencode', 'bin', 'opencode'), 'opencode'];
+  const bin = opencodeCandidates.find(candidate => { try { return path.isAbsolute(candidate) && fs.existsSync(candidate); } catch { return false; } }) || opencodeCandidates[opencodeCandidates.length - 1];
   try {
     const logFile = path.join(HOME, '.local', 'share', 'appfactory', 'logs', 'opencode.log');
     fs.mkdirSync(path.dirname(logFile), { recursive: true });
     const out = fs.openSync(logFile, 'a');
     const child = spawn(bin, ['serve', '--service'], {
-      cwd: HOME, env: { ...process.env, HOME, ANDROID_AVD_HOME: path.join(BUILDS_ROOT, '.no-avd') }, detached: true, stdio: ['ignore', out, out],
+      cwd: HOME, env: { ...process.env, HOME, ANDROID_AVD_HOME: path.join(BUILDS_ROOT, '.no-avd') }, detached: true, stdio: ['ignore', out, out], shell: IS_WIN,
     });
     child.unref();
     log('opencode service restart requested', { port, bin, pid: child.pid });
@@ -830,9 +890,9 @@ async function freeMemoryNow() {
 const server = http.createServer(async (req, res) => {
   if (req.url === '/health') {
     const available = fs.existsSync(path.join(SDK, 'platforms'));
-    return send(res, available ? 200 : 503, { ok: available, service: 'appfactory-build-runner', sdk: SDK, busy: activeBuilds > 0, activeBuilds, maxBuilds: MAX_CONCURRENT_BUILDS });
+    return send(res, available ? 200 : 503, { ok: available, service: 'appfactory-build-runner', platform: process.platform, sdk: SDK, busy: activeBuilds > 0, activeBuilds, maxBuilds: MAX_CONCURRENT_BUILDS });
   }
-  if (req.method !== 'POST' || !['/build', '/init', '/test', '/icon', '/install', '/myket/deploy', '/agent/keys', '/opencode/ensure', '/memory/free'].includes(req.url)) return send(res, 404, { ok: false, error: 'not found' });
+  if (req.method !== 'POST' || !['/build', '/init', '/test', '/icon', '/install', '/myket/deploy', '/agent/keys', '/opencode/ensure', '/memory/free', '/capacity'].includes(req.url)) return send(res, 404, { ok: false, error: 'not found' });
   if (!authorized(req)) return send(res, 401, { ok: false, error: 'unauthorized' });
   let raw = '';
   req.setEncoding('utf8');
@@ -850,12 +910,20 @@ const server = http.createServer(async (req, res) => {
       log('memory free requested', result);
       return send(res, 200, result);
     }
+    if (req.url === '/capacity') {
+      const requested = Number(body.maxConcurrentBuilds);
+      if (Number.isFinite(requested) && requested >= 1) {
+        MAX_CONCURRENT_BUILDS = Math.max(1, Math.min(16, Math.floor(requested)));
+        log('build capacity updated', { maxBuilds: MAX_CONCURRENT_BUILDS });
+      }
+      return send(res, 200, { ok: true, maxBuilds: MAX_CONCURRENT_BUILDS, platform: process.platform });
+    }
     if (req.url === '/agent/keys') {
       const result = await new Promise(resolve => {
         const script = path.join(SCRIPT_DIR, 'key-agent.mjs');
         const env = { ...process.env };
-        const extraRoots = ['/usr/lib/node_modules', '/usr/local/lib/node_modules', path.join(HOME, '.npm-global', 'lib', 'node_modules')];
-        try { const root = execFileSync('npm', ['root', '-g'], { encoding: 'utf8', timeout: 10_000 }).trim(); if (root) extraRoots.unshift(root); } catch { /* optional */ }
+        const extraRoots = ['/usr/lib/node_modules', '/usr/local/lib/node_modules', path.join(HOME, '.npm-global', 'lib', 'node_modules'), path.join(HOME, 'AppData', 'Roaming', 'npm', 'node_modules')];
+        try { const root = (IS_WIN ? execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'npm root -g'], { encoding: 'utf8', timeout: 10_000 }) : execFileSync('npm', ['root', '-g'], { encoding: 'utf8', timeout: 10_000 })).trim(); if (root) extraRoots.unshift(root); } catch { /* optional */ }
         env.NODE_PATH = [env.NODE_PATH, ...extraRoots].filter(Boolean).join(path.delimiter);
         const child = spawn(process.execPath, [script], { env, stdio: ['pipe', 'pipe', 'pipe'] });
         let stdout = ''; let stderr = ''; let done = false;
@@ -934,7 +1002,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 500, { ok: false, error: err.message });
       }
     }
-    if (activeBuilds >= MAX_CONCURRENT_BUILDS) return send(res, 429, { ok: false, error: 'two builds are already running' });
+    if (activeBuilds >= MAX_CONCURRENT_BUILDS) return send(res, 429, { ok: false, error: `${MAX_CONCURRENT_BUILDS} builds are already running` });
     activeBuilds += 1;
     log('build started', { workspace, release: body.release !== false, activeBuilds });
     try {
@@ -949,6 +1017,6 @@ const server = http.createServer(async (req, res) => {
   });
 });
 fs.mkdirSync(BUILDS_ROOT, { recursive: true });
-server.listen(PORT, HOST, () => log('ready', { url: `http://${HOST}:${PORT}`, buildsRoot: BUILDS_ROOT, sdk: SDK, genymotion: GENYMOTION_SERIAL, device: GENYMOTION_DEVICE }));
+server.listen(PORT, HOST, () => log('ready', { url: `http://${HOST}:${PORT}`, platform: process.platform, buildsRoot: BUILDS_ROOT, sdk: SDK, genymotion: GENYMOTION_SERIAL, device: GENYMOTION_DEVICE, maxBuilds: MAX_CONCURRENT_BUILDS }));
 try { killForbiddenAvds(); } catch { /* best effort */ }
 setInterval(() => { try { killForbiddenAvds(); } catch { /* best effort */ } }, 15_000).unref?.();

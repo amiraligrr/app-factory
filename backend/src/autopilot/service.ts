@@ -2,6 +2,8 @@ import type { ConfigStore } from '../config/index.js';
 import type { ResearchService } from '../research/service.js';
 import type { BuildService } from '../build/service.js';
 import type { ResourceManager } from '../resource/manager.js';
+import type { TaskQueue } from '../queue/queue.js';
+import { detectSystemProfile, effectiveBuildAgents, normalizeBuildAgents } from '../system/profile.js';
 import {
   activeSession, addEvent, audit, getSession, listCandidates, updateCandidateStatus, type CandidateRecord,
 } from '../db/research.js';
@@ -29,6 +31,9 @@ export interface AutoPilotStatus {
   autoResearch: boolean;
   autoApprove: boolean;
   maxConcurrentBuilds: number;
+  configuredMaxConcurrentBuilds: number;
+  autoScale: boolean;
+  recommendedAgents: number;
   state: 'idle' | 'researching' | 'building' | 'working' | 'disabled' | 'error';
   label: string;
   currentResearch: { id: string; status: string; phase: string; title: string; candidates: number } | null;
@@ -74,6 +79,7 @@ export class AutoPilotService {
     private research: ResearchService,
     private builds: BuildService,
     private resources?: ResourceManager,
+    private queue?: TaskQueue,
   ) {}
 
   start(): void {
@@ -101,7 +107,8 @@ export class AutoPilotService {
     const research = activeSession();
     const builds = activeBuilds();
     const buildViews = builds.map(buildView);
-    const maxConcurrentBuilds = Math.max(1, Math.min(3, Number(ap.maxConcurrentBuilds) || 2));
+    const profile = detectSystemProfile();
+    const maxConcurrentBuilds = effectiveBuildAgents(ap);
     const now = Date.now();
     let state: AutoPilotStatus['state'] = 'idle';
     let label = 'در حال آماده‌سازی بازوهای خودکار';
@@ -129,6 +136,9 @@ export class AutoPilotService {
       autoResearch: ap.autoResearch,
       autoApprove: ap.autoApprove,
       maxConcurrentBuilds,
+      configuredMaxConcurrentBuilds: normalizeBuildAgents(ap.maxConcurrentBuilds),
+      autoScale: ap.autoScale !== false,
+      recommendedAgents: profile.recommendedAgents,
       state,
       label,
       currentResearch: research ? {
@@ -199,7 +209,8 @@ export class AutoPilotService {
       const ap = cfg.autopilot;
       if (!ap.enabled) { this.emit(); return; }
       this.updatedAt = Date.now();
-      const configuredMaxBuilds = Math.max(1, Math.min(3, Number(ap.maxConcurrentBuilds) || 3));
+      const configuredMaxBuilds = effectiveBuildAgents(ap);
+      this.queue?.setBuildConcurrency(configuredMaxBuilds);
       // Memory/swap guard using user-configured limits: keep building back-to-back, but slow down under pressure.
       const snap = this.resources?.getLatest() || this.resources?.sampleOnce();
       const availableMb = Number(snap?.availableMb ?? 99999);

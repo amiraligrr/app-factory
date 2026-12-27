@@ -56,12 +56,20 @@ function findProcess(pattern: RegExp): boolean {
 }
 
 export function getMachineInfo(): MachineInfo {
-  const mem = fs.readFileSync('/proc/meminfo', 'utf8');
-  const kb = (name: string) => Number((mem.match(new RegExp(`^${name}:\\s+(\\d+)`, 'm')) || [])[1] || 0);
-  const totalMb = Math.round(kb('MemTotal') / 1024);
-  const availableMb = Math.round(kb('MemAvailable') / 1024);
-  const swapTotalMb = Math.round(kb('SwapTotal') / 1024);
-  const swapUsedMb = Math.round((kb('SwapTotal') - kb('SwapFree')) / 1024);
+  let totalMb = Math.round(os.totalmem() / (1024 * 1024));
+  let availableMb = Math.round(os.freemem() / (1024 * 1024));
+  let swapTotalMb = 0;
+  let swapUsedMb = 0;
+  if (process.platform === 'linux') {
+    try {
+      const mem = fs.readFileSync('/proc/meminfo', 'utf8');
+      const kb = (name: string) => Number((mem.match(new RegExp(`^${name}:\\s+(\\d+)`, 'm')) || [])[1] || 0);
+      totalMb = Math.round(kb('MemTotal') / 1024);
+      availableMb = Math.round(kb('MemAvailable') / 1024);
+      swapTotalMb = Math.round(kb('SwapTotal') / 1024);
+      swapUsedMb = Math.round((kb('SwapTotal') - kb('SwapFree')) / 1024);
+    } catch { /* use os fallback */ }
+  }
   let disk = { path: paths.dataDir, totalGb: 0, freeGb: 0, usedPercent: 0 };
   try {
     const stats = fs.statfsSync(paths.dataDir);
@@ -77,12 +85,26 @@ export function getMachineInfo(): MachineInfo {
 
   let opencodeVersion = '';
   let opencodePath = '';
-  try {
-    opencodeVersion = execFileSync('bash', ['-lc', 'command -v opencode && opencode --version'], { timeout: 8000, encoding: 'utf8' }).trim().split('\n').pop() || '';
-    opencodePath = execFileSync('bash', ['-lc', 'command -v opencode'], { timeout: 4000, encoding: 'utf8' }).trim();
-  } catch { /* ignore */ }
+  if (process.platform === 'linux') {
+    try {
+      opencodeVersion = execFileSync('bash', ['-lc', 'command -v opencode && opencode --version'], { timeout: 8000, encoding: 'utf8' }).trim().split('\n').pop() || '';
+      opencodePath = execFileSync('bash', ['-lc', 'command -v opencode'], { timeout: 4000, encoding: 'utf8' }).trim();
+    } catch { /* ignore */ }
+  } else {
+    try {
+      opencodePath = execFileSync(process.platform === 'win32' ? 'where' : 'which', ['opencode'], { timeout: 4000, encoding: 'utf8' }).trim().split('\n')[0] || '';
+      opencodeVersion = execFileSync('opencode', ['--version'], { shell: process.platform === 'win32', timeout: 8000, encoding: 'utf8' }).trim().split('\n').pop() || '';
+    } catch { /* ignore */ }
+  }
 
-  const browsers = ['/snap/bin/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/firefox', '/snap/bin/firefox'].filter(p => { try { return fs.existsSync(p); } catch { return false; } });
+  const browserCandidates = [
+    '/snap/bin/chromium', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/firefox', '/snap/bin/firefox',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  ];
+  const browsers = browserCandidates.filter(p => { try { return fs.existsSync(p); } catch { return false; } });
 
   const readableConfigs = [path.join(os.homedir(), 'PsiphonLinux', 'psiphon.config'), '/etc/psiphon/psiphon.config'];
   let readableConfig: string | null = null;
@@ -102,9 +124,9 @@ export function getMachineInfo(): MachineInfo {
     generatedAt: new Date().toISOString(),
     hostname: os.hostname(),
     platform: `${os.type()} ${os.release()}`,
-    release: readFirstMatch('/etc/os-release', /^PRETTY_NAME="?([^"\n]+)"?/m),
+    release: readFirstMatch('/etc/os-release', /^PRETTY_NAME="?([^"\n]+)"?/m) || `${os.type()} ${os.release()}`,
     kernel: os.release(),
-    cpu: { model: readFirstMatch('/proc/cpuinfo', /^model name\s*:\s*(.+)$/m) || os.cpus()[0]?.model || 'unknown', cores: os.cpus().length },
+    cpu: { model: readFirstMatch('/proc/cpuinfo', /^model name\s*:\s*(.+)$/m) || os.cpus()[0]?.model || 'unknown', cores: typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length },
     memory: { totalMb, availableMb, swapTotalMb, swapUsedMb },
     disk,
     gpu,

@@ -50,8 +50,8 @@ export class TaskQueue extends EventEmitter {
   private stopped = true;
   private triggering = false;
   private running = new Map<string, string>(); // taskId -> task type
-  private readonly maxConcurrent = 5;
-  private readonly laneLimits: Record<string, number> = {
+  private maxConcurrent = 8;
+  private laneLimits: Record<string, number> = {
     research_cycle: 1,
     build_app: 3,
     myket_deploy: 1,
@@ -70,6 +70,19 @@ export class TaskQueue extends EventEmitter {
     this.prune();
     const pruneTimer = setInterval(() => this.prune(), 10 * 60_000);
     pruneTimer.unref?.();
+  }
+
+  /** Current maximum number of concurrently running build agents. */
+  buildConcurrency(): number { return this.laneLimits.build_app || 3; }
+
+  /** Dynamically scale build-agent lanes to use the detected hardware capacity. */
+  setBuildConcurrency(limit: number): void {
+    const next = Math.max(1, Math.min(16, Math.floor(Number(limit) || 1)));
+    if (next === this.laneLimits.build_app) return;
+    this.laneLimits.build_app = next;
+    this.maxConcurrent = Math.max(5, next + 5);
+    logger.info('queue build concurrency updated', { buildLanes: next, maxConcurrent: this.maxConcurrent });
+    this.kick();
   }
 
   /** Remove completed/failed task rows older than 24h to keep the queue small. */

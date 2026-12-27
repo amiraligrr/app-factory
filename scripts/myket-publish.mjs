@@ -14,6 +14,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const OC_TMP = process.env.APPFACTORY_TMP_DIR || (process.platform === 'win32' ? path.join(os.tmpdir(), 'opencode') : '/tmp/opencode');
 function loadPlaywright() {
   try { return require('playwright'); } catch { /* try global */ }
   const roots = [process.env.NODE_PATH, '/usr/lib/node_modules', '/usr/local/lib/node_modules'].filter(Boolean);
@@ -32,7 +33,7 @@ const readStdin = () => new Promise((resolve, reject) => {
 const log = [];
 const stage = (name, extra = {}) => {
   log.push(name);
-  try { fs.appendFileSync('/tmp/opencode/myket-publish-debug.log', JSON.stringify({ ts: new Date().toISOString(), stage: name, ...extra }) + '\n'); } catch { /* optional */ }
+  try { fs.appendFileSync(path.join(OC_TMP, 'myket-publish-debug.log'), JSON.stringify({ ts: new Date().toISOString(), stage: name, ...extra }) + '\n'); } catch { /* optional */ }
   process.stderr.write(JSON.stringify({ ts: new Date().toISOString(), stage: name, ...extra }) + '\n');
 };
 const clean = (value, max = 1000) => String(value || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
@@ -94,16 +95,16 @@ async function main() {
   // ---------- 1) Login via Playwright only to get authenticated cookies ----------
   stage('login:start');
   const { chromium } = loadPlaywright();
-  const executablePath = process.env.MYKET_CHROMIUM || ['/snap/bin/chromium', '/usr/bin/chromium', '/usr/bin/google-chrome'].find(file => fs.existsSync(file));
-  const requestedProfile = payload.profileDir || '/tmp/opencode/myket-profile';
-  const profileDir = /^\/home\//.test(requestedProfile) ? '/tmp/opencode/myket-profile' : requestedProfile;
+  const executablePath = process.env.MYKET_CHROMIUM || ['/snap/bin/chromium', '/usr/bin/chromium', '/usr/bin/google-chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'].find(file => fs.existsSync(file));
+  const requestedProfile = payload.profileDir || path.join(OC_TMP, 'myket-profile');
+  const profileDir = /^\/home\//.test(requestedProfile) ? path.join(OC_TMP, 'myket-profile') : requestedProfile;
   fs.mkdirSync(profileDir, { recursive: true });
   async function launch(dir) {
     return chromium.launchPersistentContext(dir, { headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage'], viewport: { width: 1366, height: 950 }, locale: 'fa-IR' });
   }
   let ctx;
   try { ctx = await launch(profileDir); }
-  catch { ctx = await launch(`/tmp/opencode/myket-profile-run-${Date.now()}`); }
+  catch { ctx = await launch(path.join(OC_TMP, `myket-profile-run-${Date.now()}`)); }
   const page = ctx.pages()[0] || await ctx.newPage();
   let cookies;
   try {

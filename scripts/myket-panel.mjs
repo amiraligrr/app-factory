@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const OC_TMP = process.env.APPFACTORY_TMP_DIR || (process.platform === 'win32' ? path.join(os.tmpdir(), 'opencode') : '/tmp/opencode');
 function loadPlaywright() {
   try { return require('playwright'); } catch { /* try global */ }
   const roots = [process.env.NODE_PATH, '/usr/lib/node_modules', '/usr/local/lib/node_modules', path.join(os.homedir(), '.npm-global', 'lib', 'node_modules')].filter(Boolean);
@@ -38,7 +39,7 @@ function queueFiles(paths) {
 }
 function stage(name, extra = {}) {
   stageLog.push(name);
-  try { fs.appendFileSync('/tmp/opencode/myket-panel-debug.log', JSON.stringify({ ts: new Date().toISOString(), stage: name, ...extra }) + '\n'); } catch {}
+  try { fs.appendFileSync(path.join(OC_TMP, 'myket-panel-debug.log'), JSON.stringify({ ts: new Date().toISOString(), stage: name, ...extra }) + '\n'); } catch {}
   process.stderr.write(JSON.stringify({ ts: new Date().toISOString(), stage: name, ...extra }) + '\n');
 }
 
@@ -447,8 +448,8 @@ async function main() {
   if (!payload.apkPath || !fs.existsSync(payload.apkPath)) throw new Error('فایل APK برای آپلود پیدا نشد');
   if (!payload.username || !payload.password) throw new Error('اعتبارنامهٔ پنل مایکت ارسال نشده است');
   const { chromium } = loadPlaywright();
-  const requestedProfile = payload.profileDir || '/tmp/opencode/myket-profile';
-  const profileDir = /^\/home\//.test(requestedProfile) ? '/tmp/opencode/myket-profile' : requestedProfile;
+  const requestedProfile = payload.profileDir || path.join(OC_TMP, 'myket-profile');
+  const profileDir = /^\/home\//.test(requestedProfile) ? path.join(OC_TMP, 'myket-profile') : requestedProfile;
   fs.mkdirSync(profileDir, { recursive: true });
   // NOTE: snap-confined Chromium cannot read files under /tmp (size would be 0).
   // Keep the original paths under ~/Desktop/AppFactoryApps so the real APK bytes are attached.
@@ -463,7 +464,7 @@ async function main() {
     ctx = await launchWith(profileDir);
   } catch (launchError) {
     stage('profile:lock-retry', { error: String(launchError?.message || launchError).slice(0, 180) });
-    const fallbackDir = `/tmp/opencode/myket-profile-run-${Date.now()}`;
+    const fallbackDir = path.join(OC_TMP, `myket-profile-run-${Date.now()}`);
     ctx = await launchWith(fallbackDir);
   }
   let page = ctx.pages()[0] || await ctx.newPage();

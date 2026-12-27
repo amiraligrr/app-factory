@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { ConfigStore } from '../config/index.js';
 import type { TaskQueue } from '../queue/queue.js';
 import type { SecretRequest, SecretRequestsService } from './service.js';
@@ -6,6 +8,11 @@ import { getExportedApp, listExportedApps } from '../build/exports.js';
 import { bus } from '../lib/bus.js';
 import { logger } from '../lib/logger.js';
 import { audit } from '../db/research.js';
+
+
+function ocTmpDir(): string {
+  return process.env.APPFACTORY_TMP_DIR || (process.platform === 'win32' ? path.join(os.tmpdir(), 'opencode') : '/tmp/opencode');
+}
 
 interface AgentResult {
   ok?: boolean;
@@ -61,7 +68,7 @@ export class KeyAgentService {
       pending: pending.length,
       lastError: this.lastError,
       lastResult: this.lastResult,
-      note: 'عامل وب کلیدها: تپسل (ساخت اپ/زون) و مایکت (RSA/محصولات). برای تپسل یا باید پروفایل مرورگر /tmp/opencode/tapsell-profile لاگین باشد یا نام کاربری/رمز پنل در پرسشنامه ثبت شود.',
+      note: `عامل وب کلیدها: تپسل (ساخت اپ/زون) و مایکت (RSA/محصولات). برای تپسل یا باید پروفایل مرورگر ${ocTmpDir()}/tapsell-profile لاگین باشد یا نام کاربری/رمز پنل در پرسشنامه ثبت شود.`,
     };
   }
 
@@ -76,7 +83,7 @@ export class KeyAgentService {
         if (existing) continue;
         const created = this.requests.ensure({
           provider: 'tapsell', appName: app.appName, packageName: app.packageName, buildId: app.buildId,
-          reason: 'برای نمایش تبلیغات تپسل در این اپ، عامل وب باید اپ و زون‌ها را در پنل تپسل بسازد و شناسه‌ها را برگرداند. اگر عامل به پنل تپسل دسترسی ندارد، ایمیل/رمز پنل تپسل را در پرسشنامه وارد کن یا در پروفایل /tmp/opencode/tapsell-profile یک‌بار وارد شو.',
+          reason: `برای نمایش تبلیغات تپسل در این اپ، عامل وب باید اپ و زون‌ها را در پنل تپسل بسازد و شناسه‌ها را برگرداند. اگر عامل به پنل تپسل دسترسی ندارد، ایمیل/رمز پنل تپسل را در پرسشنامه وارد کن یا در پروفایل ${ocTmpDir()}/tapsell-profile یک‌بار وارد شو.`,
         });
         logger.info('key agent ensured Tapsell request for exported app', { packageName: app.packageName, requestId: created.id });
       }
@@ -139,7 +146,7 @@ export class KeyAgentService {
         description: app ? (() => { try { return fs.readFileSync(app.storeDescriptionPath || app.descriptionPath, 'utf8').slice(0, 1800); } catch { return app.tagline; } })() : '',
         username: existingAnswers.panelUsername || (request.provider === 'myket_billing' ? (secrets.myketPanelUsername || providerSecrets[`${request.packageName}:myket_billing`]?.panelUsername || '') : (providerSecrets[`${request.packageName}:tapsell`]?.panelUsername || '')),
         password: existingAnswers.panelPassword || (request.provider === 'myket_billing' ? (secrets.myketPanelPassword || providerSecrets[`${request.packageName}:myket_billing`]?.panelPassword || '') : (providerSecrets[`${request.packageName}:tapsell`]?.panelPassword || '')),
-        profileDir: request.provider === 'tapsell' ? '/tmp/opencode/tapsell-agent-me' : '/tmp/opencode/myket-profile',
+        profileDir: request.provider === 'tapsell' ? (process.env.APPFACTORY_TAPSELL_PROFILE || (process.platform === 'win32' ? path.join(os.tmpdir(), 'opencode', 'tapsell-agent-me') : '/tmp/opencode/tapsell-agent-me')) : (process.env.APPFACTORY_MYKET_PROFILE || (process.platform === 'win32' ? path.join(os.tmpdir(), 'opencode', 'myket-profile') : '/tmp/opencode/myket-profile')),
         autoSubmit: Boolean(this.configStore.get().myket.autoSubmitForReview),
       };
       setStage('اجرای عامل وب در پنل');

@@ -40,38 +40,62 @@ export interface ResourceSnapshot extends ResourceMetrics {
 
 interface CpuSample { idle: number; total: number }
 
+function osFallbackMemInfo(): { totalMb: number; availableMb: number; freeMb: number; swapTotalMb: number; swapUsedMb: number } {
+  const mb = (bytes: number) => Math.round(bytes / (1024 * 1024));
+  const totalMb = mb(os.totalmem());
+  const freeMb = mb(os.freemem());
+  return { totalMb, availableMb: freeMb, freeMb, swapTotalMb: 0, swapUsedMb: 0 };
+}
+
 function readMemInfo(): { totalMb: number; availableMb: number; freeMb: number; swapTotalMb: number; swapUsedMb: number } {
-  const raw = fs.readFileSync('/proc/meminfo', 'utf8');
-  const values = new Map<string, number>();
-  for (const line of raw.split('\n')) {
-    const match = line.match(/^(\w+):\s+(\d+)\s*kB/);
-    if (match) values.set(match[1], Number(match[2]));
+  if (process.platform === 'linux') {
+    try {
+      const raw = fs.readFileSync('/proc/meminfo', 'utf8');
+      const values = new Map<string, number>();
+      for (const line of raw.split('\n')) {
+        const match = line.match(/^(\w+):\s+(\d+)\s*kB/);
+        if (match) values.set(match[1], Number(match[2]));
+      }
+      const kbToMb = (kb = 0) => Math.round(kb / 1024);
+      const totalKb = values.get('MemTotal') || os.totalmem() / 1024;
+      const availKb = values.get('MemAvailable') || os.freemem() / 1024;
+      const freeKb = values.get('MemFree') || 0;
+      const swapTotalKb = values.get('SwapTotal') || 0;
+      const swapFreeKb = values.get('SwapFree') || 0;
+      return {
+        totalMb: kbToMb(totalKb),
+        availableMb: kbToMb(availKb),
+        freeMb: kbToMb(freeKb),
+        swapTotalMb: kbToMb(swapTotalKb),
+        swapUsedMb: kbToMb(swapTotalKb - swapFreeKb),
+      };
+    } catch { /* fall through to portable os stats */ }
   }
-  const kbToMb = (kb = 0) => Math.round(kb / 1024);
-  const totalKb = values.get('MemTotal') || os.totalmem() / 1024;
-  const availKb = values.get('MemAvailable') || os.freemem() / 1024;
-  const freeKb = values.get('MemFree') || 0;
-  const swapTotalKb = values.get('SwapTotal') || 0;
-  const swapFreeKb = values.get('SwapFree') || 0;
-  return {
-    totalMb: kbToMb(totalKb),
-    availableMb: kbToMb(availKb),
-    freeMb: kbToMb(freeKb),
-    swapTotalMb: kbToMb(swapTotalKb),
-    swapUsedMb: kbToMb(swapTotalKb - swapFreeKb),
-  };
+  return osFallbackMemInfo();
 }
 
 function readCpuSample(): CpuSample {
-  const line = fs.readFileSync('/proc/stat', 'utf8').split('\n')[0] || '';
-  const parts = line.trim().split(/\s+/).slice(1).map(Number);
-  const idle = (parts[3] || 0) + (parts[4] || 0);
-  const total = parts.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+  if (process.platform === 'linux') {
+    try {
+      const line = fs.readFileSync('/proc/stat', 'utf8').split('\n')[0] || '';
+      const parts = line.trim().split(/\s+/).slice(1).map(Number);
+      const idle = (parts[3] || 0) + (parts[4] || 0);
+      const total = parts.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+      return { idle, total };
+    } catch { /* fall through to os.cpus() */ }
+  }
+  let idle = 0, total = 0;
+  for (const cpu of os.cpus()) {
+    const times = cpu.times;
+    idle += times.idle;
+    total += times.user + times.nice + times.sys + times.idle + times.irq;
+  }
   return { idle, total };
 }
 
 function readProcessMemory(): { browser: ProcessMemory; opencode: ProcessMemory; processCount: number } {
   let browserCount = 0, browserRssKb = 0, opencodeCount = 0, opencodeRssKb = 0, processCount = 0;
+  if (process.platform !== 'linux') return { browser: { rssMb: 0, count: 0 }, opencode: { rssMb: 0, count: 0 }, processCount: 0 };
   let pids: string[] = [];
   try { pids = fs.readdirSync('/proc').filter(p => /^\d+$/.test(p)); } catch { return { browser: { rssMb: 0, count: 0 }, opencode: { rssMb: 0, count: 0 }, processCount: 0 }; }
   const own = String(process.pid);

@@ -35,6 +35,7 @@ import { topicOf } from '../research/memory.js';
 import { bus } from '../lib/bus.js';
 import { logger } from '../lib/logger.js';
 import { runDiagnostics } from '../diagnostics/index.js';
+import { detectSystemProfile, effectiveBuildAgents } from '../system/profile.js';
 
 export interface ServerDeps {
   configStore: ConfigStore;
@@ -162,6 +163,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
       requests: { ...requests.status(), agent: keyAgent.status() },
       evolution: { enabled: config.evolution.enabled, version: evolution.status().genome.version, updatedAt: evolution.status().genome.updatedAt, summary: evolution.status().genome.summary, running: evolution.status().running, lastError: evolution.status().lastError },
       setup: config.app,
+      system: detectSystemProfile(),
     };
   };
 
@@ -203,6 +205,11 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
     }
     const updated = configStore.get();
     resources.setConfig(updated.resources);
+    const effectiveAgents = effectiveBuildAgents(updated.autopilot);
+    queue.setBuildConcurrency(effectiveAgents);
+    opencode.setMaxActive(effectiveAgents + 2);
+    void callRunner('/capacity', 10_000, { maxConcurrentBuilds: effectiveAgents });
+    void autopilot.tick();
     network.refreshInterval();
     browser.stop();
     opencodeCache = null;
@@ -286,18 +293,56 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
   app.post('/api/setup/diagnostics', async () => runDiagnostics({ ...deps }, { quick: false }));
 
   // ---------- master control (RAM guard / stop everything) ----------
-  const callRunner = async (pathname: string, timeoutMs = 30_000): Promise<unknown> => {
+  const callRunner = async (pathname: string, timeoutMs = 30_000, payload: Record<string, unknown> = {}): Promise<unknown> => {
     const runnerUrl = (configStore.get().build.runnerUrl || 'http://127.0.0.1:4790').replace(/\/$/, '');
     try {
       const res = await fetch(`${runnerUrl}${pathname}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-appfactory-token': configStore.getSecrets().apiToken },
-        body: '{}',
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(timeoutMs),
       });
       return await res.json().catch(() => ({ ok: res.ok }));
     } catch (err) { return { ok: false, error: (err as Error).message }; }
   };
+
+  app.get('/api/system/profile', async () => {
+    const profile = detectSystemProfile();
+    const cfg = configStore.get();
+    return {
+      ok: true,
+      profile,
+      applied: {
+        autoScale: cfg.autopilot.autoScale !== false,
+        effectiveAgents: effectiveBuildAgents(cfg.autopilot),
+        configuredMaxConcurrentBuilds: cfg.autopilot.maxConcurrentBuilds,
+        queueBuildLanes: queue.buildConcurrency(),
+        thresholds: cfg.resources,
+      },
+    };
+  });
+
+  app.post('/api/system/autotune', async () => {
+    const profile = detectSystemProfile();
+    configStore.update({
+      autopilot: { autoScale: true, maxConcurrentBuilds: profile.recommendedAgents },
+      resources: profile.recommendedThresholds,
+    });
+    const updated = configStore.get();
+    resources.setConfig(updated.resources);
+    const effective = effectiveBuildAgents(updated.autopilot);
+    queue.setBuildConcurrency(effective);
+    opencode.setMaxActive(effective + 2);
+    const runner = await callRunner('/capacity', 10_000, { maxConcurrentBuilds: effective });
+    audit('owner', 'system.autotune', `agents=${effective} cpus=${profile.cpuThreads} ram=${profile.totalMemMb} os=${profile.osName}`);
+    void autopilot.tick();
+    return {
+      ok: true,
+      profile,
+      applied: { autoScale: true, effectiveAgents: effective, thresholds: profile.recommendedThresholds },
+      runner,
+    };
+  });
   app.post('/api/control/stop-all', async () => {
     configStore.update({ app: { paused: true }, autopilot: { enabled: false } });
     queue.pause();
