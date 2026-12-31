@@ -4,7 +4,7 @@
   # AppFactory AI
 
   **Autonomous Persian-first Android App Factory — idea hunting, full app generation, real device testing, ARION integration, and automatic publishing to Myket and Tapsell.**
-
+  **our servers https://appfa.amiraligrr.ir**
   [![Owner](https://img.shields.io/badge/Owner-Amiraligrr-7C3AED?style=for-the-badge)](https://github.com/amiraligrr)
   [![Powered by ARION](https://img.shields.io/badge/Powered%20by-ARION-6D28D9?style=for-the-badge)](https://arion.amiraligrr.ir)
   [![Platform](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#android-app-template)
